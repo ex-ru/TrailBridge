@@ -1,0 +1,742 @@
+import Toybox.Application;
+import Toybox.Communications;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Position;
+import Toybox.System;
+import Toybox.Timer;
+import Toybox.Time;
+import Toybox.WatchUi;
+
+class Reply extends Communications.ConnectionListener {
+    function initialize() { ConnectionListener.initialize(); }
+    function onComplete() as Void {}
+    function onError() as Void {}
+}
+
+class TrailBridge extends Application.AppBase {
+    var inbox;
+    var screen;
+    var timer;
+    hidden var copying=null;
+    hidden var copyAt=22;
+    hidden var destination=0;
+    // Ограничиваем обработку одним фрагментом за вызов, включая восстановление.
+    function copyStep() as Void {
+        var data=copying as String;
+        var cmd=data.substring(0,9)+destination.format("%03d")+data.substring(12,22)+data.substring(copyAt,copyAt+3);
+        var done=inbox.reuse(cmd);
+        copyAt+=3;destination+=1;
+        if(done || inbox.failure.length()>0 || copyAt>=data.length()){
+            timer.stop();timer=null;copying=null;
+            if(done){
+                screen.home();screen.panel.reset();reply("OK"+inbox.version);
+            }else if(inbox.failure.length()>0){reply("ERR"+inbox.failure);}
+            else{reply("B"+data.substring(2,9)+destination);}
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function initialize() { AppBase.initialize(); }
+    function getInitialView() {
+        inbox = new Transfer();
+        inbox.start();
+        screen = new TrailView(inbox);
+        screen.panel.page=1;
+        if (inbox.available()) {
+            timer = new Timer.Timer();
+            timer.start(method(:resumeMap),50,true);
+        }
+        Communications.registerForPhoneAppMessages(method(:receive));
+        return [screen,new Touch(screen)];
+    }
+    function resumeMap() as Void {
+        for(var i=0;i<1;i+=1){
+            if(inbox.restoreStep()){
+                timer.stop();timer=null;
+                screen.home();
+                break;
+            }
+        }
+        WatchUi.requestUpdate();
+    }
+    function reply(data){
+        try{Communications.transmit(data,null,new Reply());}catch(e){}
+    }
+    function receive(msg as Communications.PhoneAppMessage) as Void {
+        var data=msg.data;
+        if(data instanceof Array && data.size()==1){ data=(data as Array)[0]; }
+        if(screen.panel.running){reply("ERRИдёт поход");return;}
+        if(timer!=null){reply("ERRЗагрузка карты");return;}
+        if(data instanceof String && data.length()==8 && data.substring(0,1).equals("Q")){
+            reply(inbox.offset(data.substring(1,null)));
+            return;
+        }
+        if(data instanceof String){
+            if(data.equals("CLEAR07")){
+                reply(inbox.clearAtlas());screen.home();screen.panel.reset();WatchUi.requestUpdate();return;
+            }
+            if(data.length()==8 && data.substring(0,1).equals("V")){
+                reply(inbox.offset(data.substring(1,null))+":"+inbox.version);return;
+            }
+            if(data.length()==4 && data.substring(0,1).equals("I")){
+                var at=data.substring(1,null).toNumber();
+                if(at!=null && at>=0 && at<384){reply(inbox.inventory(at));}else{reply("ERRИндекс");}
+                return;
+            }
+        }
+        var copy=data instanceof String && data.length()>=2 && data.substring(0,2).equals("X4");
+        if(copy){
+            if(data.length()<25 || data.length()>94 || (data.length()-22)%3!=0 ||
+                data.substring(9,12).toNumber()==null || data.substring(12,15).toNumber()==null ||
+                data.substring(9,12).toNumber()+(data.length()-22)/3>data.substring(12,15).toNumber()){
+                reply("ERRНеверная ссылка");return;
+            }
+            copying=data;copyAt=22;destination=data.substring(9,12).toNumber();
+            timer=new Timer.Timer();timer.start(method(:copyStep),65,true);return;
+        }
+        if(inbox.accept(data,false)){
+            screen.home();screen.panel.reset();
+            reply("OK"+inbox.version);
+        }else if(inbox.failure.length()>0){reply("ERR"+inbox.failure);}
+        WatchUi.requestUpdate();
+    }
+    function onStop(state) {
+        if (timer!=null) { timer.stop(); }
+        if(screen!=null){screen.panel.rec.shutdown(true);screen.stopClock();}
+        Communications.registerForPhoneAppMessages(null);
+        Position.enableLocationEvents(Position.LOCATION_DISABLE,method(:fix));
+    }
+    function fix(info as Position.Info) as Void {
+        if(screen==null || !screen.gps){return;}
+        var age=info.when==null ? 0 : (Time.now().value()-info.when.value()).abs();
+        screen.quality=age>15 ? Position.QUALITY_LAST_KNOWN : info.accuracy;
+        if (info.position!=null && screen.quality>=Position.QUALITY_POOR) {
+            var d=info.position.toDegrees();
+            if(info.heading!=null && info.speed!=null && info.speed>0.6){screen.direction=info.heading;}
+            screen.setFix((d[0]*100000).toNumber(),(d[1]*100000).toNumber());
+        } else { screen.lost(); }
+    }
+    function locate(enabled) {
+        Position.enableLocationEvents(enabled ? Position.LOCATION_CONTINUOUS : Position.LOCATION_DISABLE,method(:fix));
+    }
+}
+
+class TrailView extends WatchUi.View {
+    var inbox;
+    var lat;
+    var lon;
+    var scale;
+    var gps=false;
+    var quality=0;
+    var direction=null;
+    var panel;
+    var since=0;
+    var lastFix=0;
+    var clock=null;
+    var tileCursor=0;
+    var rotation=0.0;
+    var cs=1.0;
+    var sn=0.0;
+    function tick() as Void {
+        // Если события не пришли, запрашиваем свежую позицию отдельно.
+        if(gps && (py==null || System.getTimer()-lastFix>3000)){
+            try{Application.getApp().fix(Position.getInfo());}catch(e){}
+        }
+        if(py!=null && System.getTimer()-lastFix>15000){lost();}
+        WatchUi.requestUpdate();
+    }
+    function stopClock(){if(clock!=null){clock.stop();clock=null;}}
+    function gpsLabel(){
+        if(!gps){return "Где я?";}
+        if(py==null){return "Поиск "+((System.getTimer()-since)/1000)+" с";}
+        if(!follow){return "Ко мне";}
+        return quality==4 ? "GPS отличный" : (quality==3 ? "GPS есть" : "GPS слабый");
+    }
+    var follow=false;
+    var dragX=0;
+    var dragY=0;
+    var py=null;
+    var px=null;
+    var info=false;
+    var width=454;
+    var latScale;
+    var lonScale;
+    var island;
+    hidden var raster;
+    hidden var spare;
+    hidden var strips as Array<Array<Number>> = [];
+    hidden var strip=0;
+    hidden var zoomSide=0;
+    hidden var resumeTile=0;
+    hidden var residualX=0.0;
+    hidden var residualY=0.0;
+    var reusedPixels=0;
+    var tileReads=0;
+    var cacheHits=0;
+    hidden var cachedSheet=null;
+    hidden var cache as Dictionary<Number,Array> = {};
+    hidden var ring as Array<Number> = [];
+    hidden var oldest=0;
+
+    function tile(sheet,index){
+        if(cachedSheet!=sheet){cache={};ring=[];oldest=0;cachedSheet=sheet;}
+        var rows=cache[index];
+        if(rows!=null){cacheHits+=1;return rows;}
+        tileReads+=1;
+        rows=inbox.readTile(sheet,index);
+        if(ring.size()>=48){
+            cache.remove(ring[oldest]);ring[oldest]=index;oldest=(oldest+1)%48;
+        }else{ring.add(index);}
+        cache[index]=rows;
+        return rows;
+    }
+    var paper as Array<Number> = [0xF5F3EE,0x68B7DE,0xE2A21A,0xA6A39C,0x428047,0xE44528,0x947352,0xC5B9B0,0x008AC5,0x863F65];
+    hidden function buffer(){
+        if(inbox.visible.multi){
+            return Graphics.createBufferedBitmap({:width=>width,:height=>width,
+                :palette=>[0xF5F3EE,0x68B7DE,0xE2A21A,0xA6A39C,0x428047,0xE44528,0x947352,0xC5B9B0,0x008AC5,0x863F65,0xFFFFFF,0x0B191E,0xA7C99A,0xAAD8EE]});
+        }
+        return Graphics.createBufferedBitmap({:width=>width,:height=>width,
+            :palette=>[0x0B191E,0x489FE0,0xE2B265,0x718D92,0x8ACD95,0xFF7044,0xFFFFFF,0xBEF77D,0x75B685,0x927E71,0x56DFFF,0xFEE180]});
+    }
+    // Копируем перекрытие. Для диагонального сдвига остаются две непересекающиеся полосы.
+    hidden function beginFrame(sheet){
+        var prefix=pendingDraw && strips.size()==1 && sheet.tiled ? tileCursor : 0;
+        strips=[];strip=0;reusedPixels=0;zoomSide=0;resumeTile=0;
+        var dx=0;var dy=0;
+        if(cachedSheet!=null && cachedSheet!=sheet){raster=null;spare=null;cachedSheet=null;cache={};ring=[];oldest=0;}
+        if(rendered!=null && rendered.multi!=sheet.multi){raster=null;spare=null;}
+        if(raster==null){raster=buffer();}
+        else if(rendered==sheet && (!pendingDraw || prefix>0) && rotation==0){
+            if(renderedScale==scale){
+                var shiftX=(renderedLon-lon)*lonScale+residualX;
+                var shiftY=(lat-renderedLat)*latScale+residualY;
+                dx=Math.round(shiftX).toNumber();dy=Math.round(shiftY).toNumber();
+                residualX=shiftX-dx;residualY=shiftY-dy;
+                if(dx.abs()>=width || dy.abs()>=width){dx=0;dy=0;}
+            }else if(renderedLon==lon && renderedLat==lat){
+                zoomSide=(width*renderedScale/scale).toNumber();
+                if(zoomSide<width/4 || zoomSide>width*4){zoomSide=0;}
+            }
+        }
+        if(dx!=0 || dy!=0 || zoomSide!=0){
+            if(spare==null){spare=buffer();}
+            var tmp=raster;raster=spare;spare=tmp;
+        }
+        var dc=raster.get().getDc();
+        dc.clearClip();dc.setColor(0xFFFFFF,sheet.multi ? paper[0] : 0x0B191E);dc.clear();
+        if(dx!=0 || dy!=0){
+            dc.drawBitmap(dx,dy,spare.get());
+            reusedPixels=(width-dx.abs())*(width-dy.abs());
+            if(dx!=0){strips.add([dx>0 ? 0 : width+dx,0,dx.abs(),width]);}
+            if(dy!=0){strips.add([dx>0 ? dx : 0,dy>0 ? 0 : width+dy,width-dx.abs(),dy.abs()]);}
+            if(prefix>0){resumeTile=prefix;strips.add([0,0,width,width]);}
+        }else{residualX=0.0;residualY=0.0;strips.add([0,0,width,width]);}
+        tileCursor=0;cursor=0;hits=0;pendingDraw=true;
+        rendered=sheet;renderedLat=lat;renderedLon=lon;renderedScale=scale;
+        paintCount+=1;
+    }
+    hidden var rendered = null;
+    hidden var renderedLat;
+    hidden var renderedLon;
+    hidden var renderedScale;
+    var paintCount = 0;
+    var pendingDraw=false;
+    hidden var cursor=0;
+    hidden var hits=0;
+    hidden var wake=null;
+
+    function advance() as Void {
+        wake=null;
+        WatchUi.requestUpdate();
+    }
+
+    function onHide() as Void {
+        if (wake!=null) {wake.stop();wake=null;}
+    }
+    var colours as Array<Number> = [0,0x489FE0,0xE2B265,0x718D92,0x8ACD95,0xFF7044,0x75B685,0x927E71,0x56DFFF,0xFEE180];
+    var names = ["Pafos","Limassol","Larnaka","Nicosia","Troodos","Paralimni","Kyrenia"];
+    var locations = [3477500,3242500,3468000,3304500,3491500,3363000,3517200,3336000,3492000,3287500,3504000,3398500,3534000,3332000];
+
+    function initialize(store) {
+        View.initialize();
+        inbox=store;
+        panel=new TrailPanel(self);
+        island=new Sheet(3510000,3340000,130000);
+        var ids=[Rez.JsonData.Island0,Rez.JsonData.Island1,Rez.JsonData.Island2,Rez.JsonData.Island3];
+        for(var k=0;k<ids.size();k+=1) {
+            var lines=WatchUi.loadResource(ids[k]) as Array<Array<Number>>;
+            for (var i=0;i<lines.size();i+=1) { island.add(lines[i]); }
+        }
+        home();
+    }
+    function invalidateMap(){rendered=null;}
+    function home() {
+        if (inbox.visible==null) { inbox.visible=island; }
+        var sheet=inbox.visible;
+        lat=sheet.lat0; lon=sheet.lon0; scale=sheet.radius*1.1;
+        follow=false; info=false;
+        if (sheet==island) { scale=127000.0; }
+        if(sheet.multi && sheet.areas.size()>0){focus((sheet.areas as Array<Array>)[0]);}
+        else if(sheet.multi && sheet.tracks.size()>0){focus((sheet.tracks as Array<Array>)[0]);}
+    }
+    function focus(entry as Array){
+        lat=entry[1];lon=entry[2];scale=entry[3]*1.1;follow=false;info=false;
+    }
+    function overview(){
+        var sheet=inbox.visible;
+        lat=sheet.lat0;lon=sheet.lon0;scale=sheet.radius*1.1;follow=false;info=false;
+    }
+    function swap() {
+        if (inbox.saved==null) { home(); return; }
+        inbox.visible=(inbox.visible==island ? inbox.saved : island);
+        home();
+    }
+    // Для обзорной карты выбираем более широкий масштаб. При входе в участок
+    // автоматически открываем местные дороги. Ручной сдвиг всегда выключает слежение.
+    var localDetail=false;
+    function autoScale(y,x){
+        var sheet=inbox.visible;
+        if(!sheet.multi){return false;}
+        var near=false;
+        var east=Math.cos(y*0.0000001745329252);
+        var areas=sheet.areas as Array<Array>;
+        for(var i=0;i<areas.size();i+=1){
+            var area=areas[i] as Array;
+            var edge=area[3]+(localDetail ? 600 : 250);
+            if((y-area[1]).abs()*1.11195<=edge && (x-area[2]).abs()*1.11195*east<=edge){near=true;break;}
+        }
+        localDetail=near;
+        var onRoute=panel.running && panel.nav!=null && panel.nav.total>0 && panel.nav.deviation<1000;
+        var next=near || panel.pointMode || onRoute ? 160.0 : 16000.0;
+        if(next>sheet.radius*1.1){next=sheet.radius*1.1;}
+        var changed=scale!=next;
+        scale=next;
+        return changed;
+    }
+    function setFix(y,x) {
+        lastFix=System.getTimer();
+        var first=py==null;
+        py=y;px=x;
+        panel.fix(y,x);
+        var changed=follow && gps && autoScale(y,x);
+        if(follow && gps && (first || changed || (!inbox.visible.multi && scale>4000) || latScale==null ||
+            (y-lat).abs()*latScale>18 || (x-lon).abs()*lonScale>18)){
+            lat=y;lon=x;if(!inbox.visible.multi && (scale>4000 || (first && panel.running && scale>1000))){scale=650.0;}
+        }
+        WatchUi.requestUpdate();
+    }
+    function lost(){
+        if(py!=null){since=System.getTimer();py=null;px=null;direction=null;WatchUi.requestUpdate();}
+    }
+    function stopGps(){
+        stopClock();gps=false;follow=false;lost();
+        Application.getApp().locate(false);
+    }
+    function toggleGps(){
+        follow=true;
+        if(py!=null){lat=py;lon=px;autoScale(py,px);}
+        if(!gps){
+            gps=true;since=System.getTimer();
+            try{
+                Application.getApp().locate(true);
+                clock=new Timer.Timer();clock.start(method(:tick),1000,true);
+            }catch(e){stopGps();inbox.notice="GPS недоступен";}
+        }
+    }
+    function pan(deltaX,deltaY) {
+        follow=false;
+        latScale=(width/2)*1.11195/scale;
+        lonScale=latScale*Math.cos(lat*0.0000001745329252);
+        lat+= (deltaY/latScale).toNumber();
+        lon-= (deltaX/lonScale).toNumber();
+        var sheet=inbox.visible;
+        if(sheet!=null && sheet!=island && sheet.radius>0){
+            var dy=(sheet.radius/1.11195).toNumber();
+            var dx=(dy/Math.cos(sheet.lat0*0.0000001745329252)).toNumber();
+            if(lat>sheet.lat0+dy){lat=sheet.lat0+dy;}
+            if(lat<sheet.lat0-dy){lat=sheet.lat0-dy;}
+            if(lon>sheet.lon0+dx){lon=sheet.lon0+dx;}
+            if(lon<sheet.lon0-dx){lon=sheet.lon0-dx;}
+        }
+        if (lat>8500000) {lat=8500000;}
+        if (lat< -8500000) {lat=-8500000;}
+        if (lon>18000000) {lon=18000000;}
+        if (lon< -18000000) {lon=-18000000;}
+    }
+    function zoom(factor) {
+        follow=false;
+        scale*=factor;
+        if (scale<80) {scale=80.0;}
+        var sheet=inbox.visible;
+        var limit=sheet!=null && sheet!=island && sheet.radius>0 ? sheet.radius*1.6 : 170000.0;
+        if (scale>limit) {scale=limit;}
+    }
+    function text(dc,y,label,color) {
+        dc.setColor(color,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(width/2,y,Graphics.FONT_XTINY,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+    hidden function fillGround(dc,p as Array<Number>,mid){
+        var points=[];
+        for(var j=1;j<p.size();j+=2){
+            var u=(p[j+1]-lon)*lonScale;var v=(lat-p[j])*latScale;
+            points.add([mid+(u*cs+v*sn).toNumber(),mid+(v*cs-u*sn).toNumber()]);
+        }
+        dc.setColor(p[0]==1 ? 0xAAD8EE : 0xA7C99A,Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(points);groundCount+=1;
+    }
+    function stroke(dc,p as Array<Number>,mid) {
+        var k=p[0];
+        if((k==7 && scale>350) || ((k==8 || k==9) && scale>2300) ||
+            (k==3 && scale>5500) || ((k==4 || k==6) && scale>10000)){return;}
+        dc.setColor(k==10 ? 0x008AC5 : (inbox.visible.multi ? paper[k] : colours[k]),Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(k==5 ? 5 : (k==2 ? 3 : (k==3 || k==7 ? 1 : 2)));
+        var u=(p[2]-lon)*lonScale;
+        var v=(lat-p[1])*latScale;
+        var x=mid+(u*cs+v*sn).toNumber();
+        var y=mid+(v*cs-u*sn).toNumber();
+        if(k==8 || k==9){
+            dc.fillCircle(x,y,5);dc.setColor(0x0B191E,Graphics.COLOR_TRANSPARENT);dc.fillCircle(x,y,2);return;
+        }
+        for(var j=3;j<p.size();j+=2){
+            u=(p[j+1]-lon)*lonScale;v=(lat-p[j])*latScale;
+            var a=mid+(u*cs+v*sn).toNumber();
+            var b=mid+(v*cs-u*sn).toNumber();
+            if ((a!=x || b!=y) && !((a<0 && x<0)||(b<0 && y<0)||(a>width && x>width)||(b>width && y>width))) {
+                dc.drawLine(x,y,a,b);
+            }
+            x=a; y=b;
+        }
+    }
+    function onUpdate(screen) {
+        width=screen.getWidth();
+        if(panel.page>0){panel.draw(screen);return;}
+        var angle=panel.rotate && follow && direction!=null ? direction : 0.0;
+        if(!pendingDraw && ((angle-rotation).abs()>0.16 || (angle==0 && rotation!=0))){
+            rotation=angle;cs=Math.cos(angle);sn=Math.sin(angle);rendered=null;
+        }
+        var sheet=inbox.visible;
+        if(rendered!=sheet || renderedLat!=lat || renderedLon!=lon || renderedScale!=scale){beginFrame(sheet);}
+        var bitmap=raster.get();
+        if(pendingDraw){
+            var clip=strips[strip] as Array<Number>;
+            var dc=bitmap.getDc();
+            dc.setClip(clip[0],clip[1],clip[2],clip[3]);
+            if(paintMap(dc,sheet)){
+                strip+=1;pendingDraw=strip<strips.size();
+                if(pendingDraw){tileCursor=strip==strips.size()-1 ? resumeTile : 0;cursor=0;}
+            }
+            dc.clearClip();
+            if(pendingDraw && wake==null){
+                wake=new Timer.Timer();wake.start(method(:advance),50,false);
+            }
+        }
+        if(dragX!=0 || dragY!=0){
+            screen.setColor(0xFFFFFF,0x0B191E);screen.clear();
+            screen.drawBitmap(dragX,dragY,bitmap);
+            return;
+        }
+        if(pendingDraw && zoomSide>0){
+            var off=(width-zoomSide)/2;
+            screen.setColor(0xFFFFFF,0x0B191E);screen.clear();
+            screen.drawScaledBitmap(off,off,zoomSide,zoomSide,spare.get());
+        }else{screen.drawBitmap(0,0,bitmap);}
+        // Пока загружаются тайлы, GPX должен оставаться видимым.
+        if(pendingDraw && sheet.tiled && !panel.pointMode){
+            var parts=sheet.route as Array<Array<Number>>;
+            for(var ri=0;ri<parts.size();ri+=1){stroke(screen,parts[ri],width/2);}
+        }
+        overlay(screen,sheet);
+    }
+
+    hidden function overlay(dc,sheet) {
+        var mid=width/2;
+        if (info) {
+            dc.setColor(0xEEF4ED,0x0B191E);
+            dc.clear();
+            text(dc,mid-115,"TrailBridge   0.7.0",0xBCF284);
+            text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
+            text(dc,mid-25,"Удержание — точка",0xFFFFFF);
+            text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
+            text(dc,mid+65,"© OpenStreetMap contributors",0xB4C7CC);
+            text(dc,mid+99,"ODbL 1.0",0xB4C7CC);
+            text(dc,mid+130,"osm.org/copyright",0xB4C7CC);
+            return;
+        }
+        if(sheet.multi){
+            drawLabels(dc,sheet,mid);
+            if(!pendingDraw && hits==0 && sheet.route.size()==0 && labelsDrawn==0 && reusedPixels==0 && !panel.pointMode){
+                text(dc,mid,"Нет объектов в окне",0x10201D);
+            }
+        }
+        panel.drawTarget(dc,mid);
+        hud(dc,sheet,mid);
+    }
+    var labelsDrawn=0;
+    var groundCount=0;
+    hidden function drawLabels(dc,sheet,mid){
+        var used=[] as Array<Array<Number>>;
+        labelsDrawn=0;
+        for(var rank=0;rank<=3;rank+=1){
+            if((rank==1 && scale>90000) || (rank==2 && scale>12000) || (rank==3 && scale>=200)){break;}
+            for(var i=0;i<sheet.labels.size();i+=1){
+                var item=(sheet.labels as Array<Array>)[i] as Array;
+                if(item[2]!=rank){continue;}
+                var u=(item[1]-lon)*lonScale;var v=(lat-item[0])*latScale;
+                var x=mid+(u*cs+v*sn).toNumber();var y=mid+(v*cs-u*sn).toNumber();
+                if(x<55 || x>width-55 || y<106 || y>width-105 || (x>300 && (y-mid).abs()>32)){continue;}
+                var w=dc.getTextWidthInPixels(item[3],Graphics.FONT_XTINY)/2+4;
+                if(x-w<8 || x+w>width-8){continue;}
+                var ok=true;
+                for(var j=0;j<used.size();j+=1){
+                    var prev=used[j] as Array<Number>;
+                    if((x-prev[0]).abs()<w+prev[2] && (y-prev[1]).abs()<32){ok=false;break;}
+                }
+                if(!ok){continue;}
+                dc.setColor(0x10201D,Graphics.COLOR_TRANSPARENT);dc.fillRoundedRectangle(x-w,y-14,w*2,28,8);
+                dc.setColor(rank==3 ? 0xFEE180 : 0xFFFFFF,Graphics.COLOR_TRANSPARENT);
+                dc.drawText(x,y,Graphics.FONT_XTINY,item[3],Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+                used.add([x,y,w]);labelsDrawn+=1;
+                if(labelsDrawn>=6){return;}
+            }
+        }
+    }
+    hidden function paintMap(dc,sheet) {
+        var mid=width/2;
+
+        latScale=mid*1.11195/scale;
+        lonScale=latScale*Math.cos(lat*0.0000001745329252);
+        var dy=(mid/latScale).toNumber()+1;
+        var dx=(mid/lonScale).toNumber()+1;
+        var local=!sheet.multi && sheet.tiles.size()==0 && sheet.paths.size()==0 && sheet.lat0>=3440000 && sheet.lat0<=3580000 &&
+                  sheet.lon0>=3220000 && sheet.lon0<=3475000;
+        var background=local ? island : sheet;
+        var bounds=background.boxes as Array<Number>;
+        var paths=background.paths as Array<Array<Number>>;
+        var route=(panel.pointMode ? [] : sheet.route) as Array<Array<Number>>;
+        if(sheet.multi && !panel.running && !panel.pointMode && sheet.tracks.size()>1){
+            route=[];
+            for(var g=0;g<sheet.tracks.size();g+=1){
+                var segments=((sheet.tracks as Array<Array>)[g] as Array)[4] as Array;
+                for(var h=0;h<segments.size();h+=1){route.add(segments[h]);}
+            }
+        }
+        var budget=1100;
+        if(rotation!=0){dy=(dy*1.42).toNumber();dx=(dx*1.42).toNumber();}
+        var north=lat+dy;var south=lat-dy;var west=lon-dx;var east=lon+dx;
+        if(reusedPixels>0){
+            var rect=strips[strip] as Array<Number>;
+            north=lat+(mid-rect[1]+4)/latScale;
+            south=lat+(mid-rect[1]-rect[3]-4)/latScale;
+            west=lon+(rect[0]-mid-4)/lonScale;
+            east=lon+(rect[0]+rect[2]-mid+4)/lonScale;
+        }
+        var read=0;
+        var started=System.getTimer();
+        var tileEnd=resumeTile>0 && strip<strips.size()-1 ? resumeTile : sheet.tiles.size();
+        while(tileCursor<tileEnd){
+            var box=(sheet.tiles as Array<Array<Number>>)[tileCursor];
+            tileCursor+=1;
+            if(sheet.multi && box[5]!=1 && scale>=200){continue;}
+            if(box[1]>north || box[2]<south || box[3]>east || box[4]<west){continue;}
+            var rows=tile(sheet,box[0]) as Array<Array<Number>>;
+            for(var ri=0;ri<rows.size();ri+=1){
+                if(sheet.multi && box[5]==2){fillGround(dc,rows[ri],mid);}
+                else{stroke(dc,rows[ri],mid);}
+                hits+=1;
+            }
+            read+=1;
+            if(read>=12 || System.getTimer()-started>=16){return false;}
+        }
+        if(resumeTile>0 && strip<strips.size()-1){return true;}
+        while(cursor<paths.size()+route.size()){
+            if(budget<=0){return false;}
+            var i=cursor;
+            cursor+=1;
+            budget-=3;
+            if(i>=paths.size()){
+                var part=route[i-paths.size()];
+                stroke(dc,part,mid);
+                budget-=part.size();
+                continue;
+            }
+            var t=i*4;
+            if(bounds[t]>north || bounds[t+1]<south || bounds[t+2]>east || bounds[t+3]<west){continue;}
+            stroke(dc,paths[i],mid);
+            budget-=paths[i].size();
+            hits+=1;
+        }
+        if(background==island && rotation==0){
+            var coords=locations as Array<Number>;
+            var labels=names as Array<String>;
+            for(var j=0;j<labels.size();j+=1){
+                var x=mid+((coords[2*j+1]-lon)*lonScale).toNumber();
+                var y=mid-((coords[2*j]-lat)*latScale).toNumber();
+                if(x<0 || y<0 || x>width || y>width){continue;}
+                dc.setColor(0xFFFFFF,0x0B191E);
+                dc.fillCircle(x,y,3);
+                if (scale<90000 || j==0 || j==3 || j==1 || j==2) {
+                    var above=(j==3 || j==0 || j==2);
+                    dc.drawText(x,above ? y-32 : y+3,Graphics.FONT_XTINY,labels[j],Graphics.TEXT_JUSTIFY_CENTER);
+                }
+            }
+        }
+        if(reusedPixels==0 && hits==0 && route.size()==0 && !sheet.multi){text(dc,mid,"Нет деталей",0xE2B265);}
+        return true;
+    }
+    hidden function hud(dc,sheet,mid) {
+        if(panel.running && panel.nav!=null){
+            var trail=panel.nav.history as Array<Array<Number>>;
+            for(var j=0;j<trail.size();j+=1){stroke(dc,trail[j],mid);}
+        }
+        if (gps && py!=null){
+            var u=(px-lon)*lonScale;var v=(lat-py)*latScale;
+            var gx=mid+(u*cs+v*sn).toNumber();
+            var gy=mid+(v*cs-u*sn).toNumber();
+            if (gx>=0 && gx<width && gy>=0 && gy<width) {
+                dc.setColor(0xFFFFFF,Graphics.COLOR_TRANSPARENT);
+                if(direction!=null){
+                    var h=direction-rotation;
+                    dc.fillPolygon([[gx+(24*Math.sin(h)).toNumber(),gy-(24*Math.cos(h)).toNumber()],
+                        [gx+(10*Math.cos(h)).toNumber(),gy+(10*Math.sin(h)).toNumber()],
+                        [gx-(10*Math.cos(h)).toNumber(),gy-(10*Math.sin(h)).toNumber()]]);
+                }
+                dc.fillCircle(gx,gy,10);
+                dc.setColor(0x008BFF,Graphics.COLOR_TRANSPARENT); dc.fillCircle(gx,gy,7);
+            }
+        }
+        dc.setPenWidth(1);
+        dc.setColor(0x142C32,Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(mid-94,26,188,38,19);
+        var title=sheet==island ? "Демо" : (sheet.route.size()>0 ? (sheet.paths.size()+sheet.tiles.size()>0 ? "Карта + GPX" : "Только GPX") : "Регион");
+        if(sheet.multi){
+            title=sheet.country;
+            var inArea=false;
+            var areas=sheet.areas as Array<Array>;
+            for(var k=0;k<areas.size();k+=1){
+                var item=areas[k] as Array;
+                if(scale<200 && (lat-item[1]).abs()*1.11195<=item[3] && (lon-item[2]).abs()*1.11195*lonScale/latScale<=item[3]){
+                    title=item[0];inArea=true;break;
+                }
+            }
+            if(scale<200 && !inArea){title="Нет участка";}
+            if(title.length()>11){title=title.substring(0,10)+"…";}
+        }
+        if(pendingDraw && sheet.tiled){title="Карта "+tileCursor+"/"+sheet.tiles.size();}
+        if(panel.running){title=panel.status();}
+        if(inbox.notice.length()>0){title=inbox.notice;}
+        text(dc,45,title,0xBEF77D);
+        var dist=scale/2;
+        var units=dist>=1000 ? (dist/1000).format("%.1f")+" км" : dist.toNumber()+" м";
+        if(sheet.multi){
+            dc.setColor(0x142C32,Graphics.COLOR_TRANSPARENT);
+            dc.fillRoundedRectangle(mid-72,width-99,144,42,12);
+        }
+        dc.setColor(0xFFFFFF,Graphics.COLOR_TRANSPARENT);
+        dc.drawLine(mid-mid/4,width-94,mid+mid/4,width-94);
+        text(dc,width-74,units,0xFFFFFF);
+        dc.setColor(0x142C32,Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(mid-99,width-53,198,38,18);
+        text(dc,width-35,gpsLabel(),0xBEF77D);
+        if(!gps){
+            dc.setColor(0xBEF77D,Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(2);
+            dc.drawCircle(mid-63,width-34,9);
+            dc.fillCircle(mid-63,width-34,3);
+            dc.drawLine(mid-76,width-34,mid-70,width-34);
+            dc.drawLine(mid-63,width-47,mid-63,width-41);
+            dc.drawLine(mid-56,width-34,mid-50,width-34);
+            dc.drawLine(mid-63,width-27,mid-63,width-21);
+        }
+        if(gps && py==null && System.getTimer()-since>30000){
+            text(dc,92,"Нужно открытое небо",0xE2B265);
+        }else if(gps && py==null && quality==Position.QUALITY_LAST_KNOWN){
+            text(dc,92,"Нет свежей позиции",0xE2B265);
+        }else if(panel.running && panel.nav!=null && panel.nav.total>0 && py!=null){
+            var label=panel.nav.offRoute ? "Сход "+panel.distance(panel.nav.deviation) : "Осталось "+panel.distance(panel.nav.remaining);
+            if(panel.nav.progress==0 && panel.nav.toStart>35){label="До старта "+panel.distance(panel.nav.toStart);}
+            text(dc,91,label,0xFFFFFF);
+        }
+        for(var side=-1;side<=1;side+=2){
+            var by=mid+side*87;
+            dc.setColor(0x214046,Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(width-68,by,29);
+            dc.setColor(0xFFFFFF,Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(3);
+            dc.drawLine(width-79,by,width-57,by);
+            if(side<0){dc.drawLine(width-68,by-11,width-68,by+11);}
+        }
+    }
+}
+
+// BehaviorDelegate вызывает onSelect и для касания. Нужны исходные координаты.
+class Touch extends WatchUi.InputDelegate {
+    var view;
+    function initialize(v){InputDelegate.initialize();view=v;}
+    function onTap(evt as WatchUi.ClickEvent) as Boolean {
+        if(lastDrag!=null && System.getTimer()-lastDrag<100){return true;}
+        var p=evt.getCoordinates();
+        tapAt(p[0],p[1]);
+        WatchUi.requestUpdate();return true;
+    }
+    function tapAt(x,y){
+        var m=view.width/2;
+        if(view.panel.page>0){view.panel.tap(y);}
+        else if(view.info){view.info=false;}
+        else if(y<80){view.panel.page=1;}
+        else if(y>view.width-80){view.toggleGps();}
+        else if((x-(view.width-68)).abs()<=45 && ((y-m).abs()-87).abs()<=45){
+            view.zoom(y<m ? 0.5 : 2.0);
+        }
+    }
+    var startX=0;
+    var startY=0;
+    var lastDrag=null;
+    function onDrag(evt as WatchUi.DragEvent) as Boolean {
+        var p=evt.getCoordinates();
+        return drag(evt.getType(),p[0],p[1]);
+    }
+    function drag(type,x,y){
+        if(view.panel.page!=0 || view.info){return false;}
+        if(type==WatchUi.DRAG_TYPE_START){startX=x;startY=y;}
+        view.dragX=x-startX;view.dragY=y-startY;
+        if(type==WatchUi.DRAG_TYPE_STOP){
+            if(view.dragX.abs()+view.dragY.abs()>5){
+                view.pan(view.dragX,view.dragY);
+                lastDrag=System.getTimer();
+            }
+            view.dragX=0;view.dragY=0;
+        }
+        WatchUi.requestUpdate();return true;
+    }
+    function onHold(evt as WatchUi.ClickEvent) as Boolean {
+        if(view.panel.page!=0 || view.info || view.panel.running || view.dragX!=0 || view.dragY!=0){return false;}
+        var p=evt.getCoordinates();
+        view.panel.mark(p[0],p[1]);lastDrag=System.getTimer();
+        WatchUi.requestUpdate();return true;
+    }
+    function onKey(evt as WatchUi.KeyEvent) as Boolean {
+        return keyAction(evt.getKey());
+    }
+    function keyAction(key) as Boolean {
+        var panel=view.panel;
+        if(key==WatchUi.KEY_ENTER){
+            if(panel.page==1){panel.tap(135);}else{panel.page=1;}
+            WatchUi.requestUpdate();return true;
+        }
+        if(key!=WatchUi.KEY_ESC){return false;}
+        if(panel.page==1 && !panel.running){return false;}
+        if(view.info){view.info=false;}else{panel.page=panel.page==1 && panel.running ? 0 : 1;}
+        WatchUi.requestUpdate();return true;
+    }
+    function onSwipe(evt as WatchUi.SwipeEvent) as Boolean {
+        if(view.panel.page!=0){return true;}
+        if(lastDrag!=null && System.getTimer()-lastDrag<200){return true;}
+        var dir=evt.getDirection();
+        var x=dir==WatchUi.SWIPE_LEFT ? -120 : (dir==WatchUi.SWIPE_RIGHT ? 120 : 0);
+        var y=dir==WatchUi.SWIPE_UP ? -120 : (dir==WatchUi.SWIPE_DOWN ? 120 : 0);
+        view.pan(x,y); WatchUi.requestUpdate(); return true;
+    }
+}

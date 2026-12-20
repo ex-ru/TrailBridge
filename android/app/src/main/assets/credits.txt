@@ -1,0 +1,33 @@
+TrailBridge 0.7.0
+Карты © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+Базы данных карт распространяются по ODbL 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+Выгрузки данных OpenStreetMap
+https://download.geofabrik.de/
+Каталог и загружаемые карты
+https://download.mapsforge.org/maps/v5/
+
+Mapsforge 0.25.0 (core, map, map-reader, map-android, themes)
+© mapsforge contributors. GNU LGPL 3.0 с исключениями для §4(d) и §4(e).
+https://github.com/mapsforge/mapsforge/tree/0.25.0
+https://github.com/mapsforge/mapsforge/archive/refs/tags/0.25.0.zip
+
+Kotlin и AndroidX
+© JetBrains и Android Open Source Project, Apache License 2.0.
+https://kotlinlang.org/
+https://developer.android.com/jetpack/androidx
+
+Garmin Connect IQ Companion App SDK 2.4.0
+© Garmin Ltd. or its subsidiaries.
+Garmin Connect IQ SDK License Agreement and Connect IQ Application Developer Agreement
+https://developer.garmin.com/connect-iq/sdk/
+
+Проекты, изученные при разработке TrailBridge
+Garmin Offline Maps · Chemaclass · MIT
+https://github.com/Chemaclass/garmin-offline-maps
+WormNav · andan67 · GNU GPL v3
+https://github.com/andan67/wormnav
+Ссылки на проекты для сравнения не определяют лицензию TrailBridge.
+
+Тексты GNU LGPL 3.0, GNU GPL 3.0 и Apache License 2.0 включены в каталог assets/licenses APK.
