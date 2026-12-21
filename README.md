@@ -2,27 +2,33 @@
 
 Офлайн-карты, пешие маршруты GPX и запись походов для Android и Garmin. На телефоне можно хранить несколько стран и треков, а на часы отправлять выбранную область с подробными тропами. После синхронизации карта и GPX доступны без телефона и интернета. Интерфейс на русском языке.
 
-## Скачать 0.8.0
+## Скачать 0.9.0
 
 | Устройство | Файл | Статус |
 | --- | --- | --- |
-| Android 8.0 и новее | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge.apk) | Релизная подпись, связь через Garmin Connect |
-| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge.prg) | Основная модель · 454 × 454 |
-| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge-venu3s.prg) | Экспериментальная · 390 × 390 |
-| Garmin Venu 4, 41 мм | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge-venu441mm.prg) | Экспериментальная · 390 × 390 |
-| Garmin Venu 4, 45 мм | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge-venu445mm.prg) | Экспериментальная · 454 × 454 |
-| Garmin Forerunner 570, 42 мм | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge-fr57042mm.prg) | Экспериментальная · 390 × 390 |
-| Garmin Forerunner 570, 47 мм | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/TrailBridge-fr57047mm.prg) | Экспериментальная · 454 × 454 |
+| Android 8.0 и новее | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.apk) | Релизная подпись, связь через Garmin Connect |
+| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.prg) | Основная модель · 454 × 454 |
+| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu3s.prg) | Экспериментальная · 390 × 390 |
+| Garmin Venu 4, 41 мм | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu441mm.prg) | Экспериментальная · 390 × 390 |
+| Garmin Venu 4, 45 мм | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu445mm.prg) | Экспериментальная · 454 × 454 |
+| Garmin Forerunner 570, 42 мм | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57042mm.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 570, 47 мм | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57047mm.prg) | Экспериментальная · 454 × 454 |
+| Garmin vívoactive 5 | [TrailBridge-vivoactive5.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive5.prg) | Экспериментальная · 390 × 390 |
+| Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Экспериментальная · 390 × 390 |
 
-[Все выпуски](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.8.0/SHA256SUMS.txt) · [Тестовый GPX](samples/troodos.gpx)
+[Все выпуски](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Тестовый GPX](samples/troodos.gpx)
 
-В 0.8.0 добавлены перенос библиотеки Android и четыре модели часов. В приоритете часы без штатных подробных офлайн-карт. У [Forerunner 570 нет полноцветных карт, которые есть у 965 и 970](https://www.garmin.com/nl-NL/blog/verschillen-tussen-de-forerunner-970-965-570/). Сборки для разных моделей не взаимозаменяемы даже при одинаковом размере экрана.
+В 0.9.0 добавлены четыре модели без встроенных подробных карт. На [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) штатная навигация показывает направление к точке. На [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) и [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) можно следовать по линии маршрута. TrailBridge добавляет к маршруту дороги и тропы из загруженной карты.
+
+Выбирайте файл по модели часов. Для обычного Forerunner 165 нужен `fr165`, для [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/) — `fr165m`.
 
 Проверьте работу на короткой знакомой прогулке. Тестовый трек синтетический. В походе имейте резервную карту.
 
 ## Обновление Android и перенос библиотеки
 
-**С публичного 0.7.1** установите APK поверх текущего приложения. Подпись сохранена. Для переноса на другой телефон сначала обновите старый телефон до 0.8.0.
+**С публичных версий 0.7.1 и 0.8.0** установите APK поверх текущего приложения. Подпись сохранена. Для переноса на другой телефон сначала обновите старый телефон до 0.9.0.
 
 **С тестового 0.7.0** потребуется промежуточный APK 0.8.0, подписанный тем же отладочным ключом, что и ваша установка. Такой файл можно собрать у автора конкретной тестовой сборки. Он не входит в публичный выпуск. Если Android отклоняет обновление из-за подписи, оставьте старое приложение установленным до получения копии.
 
@@ -39,7 +45,7 @@
 3. Отключите USB, запустите TrailBridge и проверьте версию в «Настройки → Справка». Откройте приложение на обоих устройствах. Для установки готовых файлов SDK не нужен. [Инструкция Garmin по установке PRG](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/).
 4. На часах откройте «Участки» и «Маршруты GPX». Эти пункты зависят от содержимого набора. Если после обновления с 0.7.0 нужные данные открываются, повторять передачу не требуется. Демо-карта Кипра сама по себе не подтверждает синхронизацию.
 
-На карте используйте «+» и «−» или кнопки UP и DOWN на Forerunner 570. Касание верхней части карты открывает меню, нижней — переключает GPS. Для перемещения тяните карту пальцем.
+На карте используйте «+» и «−» или кнопки UP и DOWN на Forerunner 165, 165 Music и 570. Касание верхней части карты открывает меню, нижней — переключает GPS. Для перемещения тяните карту пальцем.
 
 ## Карты и маршруты
 
