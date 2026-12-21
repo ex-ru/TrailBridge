@@ -99,7 +99,7 @@ class MainActivity:ComponentActivity(){
         val header=row().apply{setPadding(dp(17),0,dp(18),0)}
         header.put(ImageView(this).apply{setImageResource(R.drawable.trail);adjustViewBounds=true},36)
         header.put(label("TrailBridge",20,ink,true),gap=8,weight=1f)
-        watch=label("VENU 3",12,green,true).apply{
+        watch=label("GARMIN",12,green,true).apply{
             background=round(tile,20);setPadding(dp(13),0,dp(13),0)
             setOnClickListener{bridge.refresh();announce(bridge.state)}
         }
@@ -113,7 +113,7 @@ class MainActivity:ComponentActivity(){
         setContentView(root)
         bridge=Bridge(this){
             root.keepScreenOn=bridge.busy
-            watch.text=if(bridge.devices.isEmpty())"○  VENU 3" else "●  VENU 3"
+            watch.text=if(bridge.devices.isEmpty())"○  GARMIN" else "●  GARMIN"
             if(shown)render()
         }
         val prefs=lib.prefs

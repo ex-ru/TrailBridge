@@ -1,4 +1,4 @@
-TrailBridge 0.7.0
+TrailBridge 0.7.1 · MIT · Copyright (c) 2026 ex-ru
 Карты © OpenStreetMap contributors
 https://www.openstreetmap.org/copyright
 Базы данных карт распространяются по ODbL 1.0.
@@ -20,7 +20,7 @@ https://developer.android.com/jetpack/androidx
 
 Garmin Connect IQ Companion App SDK 2.4.0
 © Garmin Ltd. or its subsidiaries.
-Garmin Connect IQ SDK License Agreement and Connect IQ Application Developer Agreement
+Garmin Connect IQ Developer Agreement
 https://developer.garmin.com/connect-iq/sdk/
 
 Проекты, изученные при разработке TrailBridge

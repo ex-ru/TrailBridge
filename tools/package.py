@@ -6,19 +6,20 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 dist = root / "dist"
 sources = [
-    ".gitattributes", ".gitignore", "README.md", "docs/testing.md", "docs/sync-07.png", "samples", "tools",
+    ".gitattributes", ".gitignore", "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png", "samples", "tools",
+    ".github/workflows/android.yml",
     "android/.gitignore", "android/app/src", "android/app/build.gradle.kts",
     "android/settings.gradle.kts", "android/gradle.properties",
     "android/gradle/wrapper", "android/gradlew", "android/gradlew.bat",
     "watch/manifest.xml", "watch/monkey.jungle", "watch/test.jungle",
     "watch/source", "watch/resources", "watch/tests", "watch/smoke",
 ]
-install = ["dist/TrailBridge.apk", "dist/TrailBridge.prg", "README.md", "docs/testing.md", "docs/sync-07.png",
+install = ["dist/TrailBridge.apk", "dist/TrailBridge.prg", "dist/TrailBridge-venu445mm.prg", "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png",
            "samples", "android/app/src/main/assets/credits.txt", "android/app/src/main/assets/licenses"]
 
 
 def pack(entries, name):
-    out = dist / f"TrailBridge-0.7.0-{name}.zip"
+    out = dist / f"TrailBridge-0.7.1-{name}.zip"
     with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
         for key in entries:
             path = root / key

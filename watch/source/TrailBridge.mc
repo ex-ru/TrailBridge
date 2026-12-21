@@ -202,17 +202,32 @@ class TrailView extends WatchUi.View {
             :palette=>[0x0B191E,0x489FE0,0xE2B265,0x718D92,0x8ACD95,0xFF7044,0xFFFFFF,0xBEF77D,0x75B685,0x927E71,0x56DFFF,0xFEE180]});
     }
     // Копируем перекрытие. Для диагонального сдвига остаются две непересекающиеся полосы.
+    // При слежении задний буфер строится до конца. Маркер GPS при этом
+    // движется в проекции последнего полностью готового кадра.
+    var showingPrevious=false;
+    hidden var previousLat;
+    hidden var previousLon;
+    hidden var previousRotation;
+    hidden var renderedRotation=0.0;
+    hidden var deferredFix=false;
+
     hidden function beginFrame(sheet){
+        showingPrevious=follow && !pendingDraw && rendered==sheet && renderedScale==scale;
+        if(showingPrevious){
+            previousLat=renderedLat;previousLon=renderedLon;previousRotation=renderedRotation;
+        }
         var prefix=pendingDraw && strips.size()==1 && sheet.tiled ? tileCursor : 0;
         strips=[];strip=0;reusedPixels=0;zoomSide=0;resumeTile=0;
         var dx=0;var dy=0;
         if(cachedSheet!=null && cachedSheet!=sheet){raster=null;spare=null;cachedSheet=null;cache={};ring=[];oldest=0;}
         if(rendered!=null && rendered.multi!=sheet.multi){raster=null;spare=null;}
         if(raster==null){raster=buffer();}
-        else if(rendered==sheet && (!pendingDraw || prefix>0) && rotation==0){
+        else if(rendered==sheet && (!pendingDraw || prefix>0) && rotation==renderedRotation){
             if(renderedScale==scale){
-                var shiftX=(renderedLon-lon)*lonScale+residualX;
-                var shiftY=(lat-renderedLat)*latScale+residualY;
+                var east=(renderedLon-lon)*lonScale;
+                var south=(lat-renderedLat)*latScale;
+                var shiftX=east*cs+south*sn+residualX;
+                var shiftY=south*cs-east*sn+residualY;
                 dx=Math.round(shiftX).toNumber();dy=Math.round(shiftY).toNumber();
                 residualX=shiftX-dx;residualY=shiftY-dy;
                 if(dx.abs()>=width || dy.abs()>=width){dx=0;dy=0;}
@@ -221,7 +236,7 @@ class TrailView extends WatchUi.View {
                 if(zoomSide<width/4 || zoomSide>width*4){zoomSide=0;}
             }
         }
-        if(dx!=0 || dy!=0 || zoomSide!=0){
+        if(showingPrevious || dx!=0 || dy!=0 || zoomSide!=0){
             if(spare==null){spare=buffer();}
             var tmp=raster;raster=spare;spare=tmp;
         }
@@ -235,7 +250,7 @@ class TrailView extends WatchUi.View {
             if(prefix>0){resumeTile=prefix;strips.add([0,0,width,width]);}
         }else{residualX=0.0;residualY=0.0;strips.add([0,0,width,width]);}
         tileCursor=0;cursor=0;hits=0;pendingDraw=true;
-        rendered=sheet;renderedLat=lat;renderedLon=lon;renderedScale=scale;
+        rendered=sheet;renderedLat=lat;renderedLon=lon;renderedScale=scale;renderedRotation=rotation;
         paintCount+=1;
     }
     hidden var rendered = null;
@@ -312,6 +327,7 @@ class TrailView extends WatchUi.View {
         var onRoute=panel.running && panel.nav!=null && panel.nav.total>0 && panel.nav.deviation<1000;
         var next=near || panel.pointMode || onRoute ? 160.0 : 16000.0;
         if(next>sheet.radius*1.1){next=sheet.radius*1.1;}
+        if(next==160.0 && scale==80.0){next=80.0;}
         var changed=scale!=next;
         scale=next;
         return changed;
@@ -321,12 +337,19 @@ class TrailView extends WatchUi.View {
         var first=py==null;
         py=y;px=x;
         panel.fix(y,x);
-        var changed=follow && gps && autoScale(y,x);
-        if(follow && gps && (first || changed || (!inbox.visible.multi && scale>4000) || latScale==null ||
-            (y-lat).abs()*latScale>18 || (x-lon).abs()*lonScale>18)){
-            lat=y;lon=x;if(!inbox.visible.multi && (scale>4000 || (first && panel.running && scale>1000))){scale=650.0;}
+        if(follow && gps){
+            if(pendingDraw){deferredFix=true;}
+            else{centerFix(first);}
         }
         WatchUi.requestUpdate();
+    }
+    hidden function centerFix(first){
+        var changed=autoScale(py,px);
+        if(first || changed || (!inbox.visible.multi && scale>4000) || latScale==null ||
+            (py-lat).abs()*latScale>18 || (px-lon).abs()*lonScale>18){
+            lat=py;lon=px;
+            if(!inbox.visible.multi && (scale>4000 || (first && panel.running && scale>1000))){scale=650.0;}
+        }
     }
     function lost(){
         if(py!=null){since=System.getTimer();py=null;px=null;direction=null;WatchUi.requestUpdate();}
@@ -367,7 +390,8 @@ class TrailView extends WatchUi.View {
         if (lon< -18000000) {lon=-18000000;}
     }
     function zoom(factor) {
-        follow=false;
+        // Между 40 и 80 м сохраняем слежение. Свайп по-прежнему отключает его.
+        if(!inbox.visible.multi || scale*factor>=200){follow=false;}
         scale*=factor;
         if (scale<80) {scale=80.0;}
         var sheet=inbox.visible;
@@ -413,12 +437,18 @@ class TrailView extends WatchUi.View {
     function onUpdate(screen) {
         width=screen.getWidth();
         if(panel.page>0){panel.draw(screen);return;}
+        if(!pendingDraw && deferredFix){
+            deferredFix=false;
+            if(follow && gps && py!=null){centerFix(false);}
+        }
         var angle=panel.rotate && follow && direction!=null ? direction : 0.0;
-        if(!pendingDraw && ((angle-rotation).abs()>0.16 || (angle==0 && rotation!=0))){
-            rotation=angle;cs=Math.cos(angle);sn=Math.sin(angle);rendered=null;
+        // Курс около севера может пересекать границу 0/2π.
+        var turn=Math.cos(angle-rotation)<0.98723 || (!panel.rotate || !follow) && rotation!=0;
+        if(!pendingDraw && turn){
+            rotation=angle;cs=Math.cos(angle);sn=Math.sin(angle);
         }
         var sheet=inbox.visible;
-        if(rendered!=sheet || renderedLat!=lat || renderedLon!=lon || renderedScale!=scale){beginFrame(sheet);}
+        if(rendered!=sheet || renderedLat!=lat || renderedLon!=lon || renderedScale!=scale || renderedRotation!=rotation){beginFrame(sheet);}
         var bitmap=raster.get();
         if(pendingDraw){
             var clip=strips[strip] as Array<Number>;
@@ -429,9 +459,24 @@ class TrailView extends WatchUi.View {
                 if(pendingDraw){tileCursor=strip==strips.size()-1 ? resumeTile : 0;cursor=0;}
             }
             dc.clearClip();
-            if(pendingDraw && wake==null){
+            if(!pendingDraw){showingPrevious=false;}
+            if((pendingDraw || deferredFix || rotation!=angle && turn) && wake==null){
                 wake=new Timer.Timer();wake.start(method(:advance),50,false);
             }
+        }
+        if(showingPrevious){
+            screen.drawBitmap(dragX,dragY,spare.get());
+            if(dragX==0 && dragY==0){
+                var y=lat;var x=lon;var heading=rotation;
+                lat=previousLat;lon=previousLon;rotation=previousRotation;
+                cs=Math.cos(rotation);sn=Math.sin(rotation);
+                lonScale=latScale*Math.cos(lat*0.0000001745329252);
+                overlay(screen,sheet);
+                lat=y;lon=x;rotation=heading;
+                cs=Math.cos(rotation);sn=Math.sin(rotation);
+                lonScale=latScale*Math.cos(lat*0.0000001745329252);
+            }
+            return;
         }
         if(dragX!=0 || dragY!=0){
             screen.setColor(0xFFFFFF,0x0B191E);screen.clear();
@@ -456,7 +501,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.7.0",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.7.1",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
@@ -528,10 +573,13 @@ class TrailView extends WatchUi.View {
         var north=lat+dy;var south=lat-dy;var west=lon-dx;var east=lon+dx;
         if(reusedPixels>0){
             var rect=strips[strip] as Array<Number>;
-            north=lat+(mid-rect[1]+4)/latScale;
-            south=lat+(mid-rect[1]-rect[3]-4)/latScale;
-            west=lon+(rect[0]-mid-4)/lonScale;
-            east=lon+(rect[0]+rect[2]-mid+4)/lonScale;
+            // Обратная проекция полосы с полем под толщину линий.
+            var cx=rect[0]+rect[2]*0.5-mid;var cy=rect[1]+rect[3]*0.5-mid;
+            var u=cx*cs-cy*sn;var v=cx*sn+cy*cs;
+            var ex=(rect[2]*cs.abs()+rect[3]*sn.abs())*0.5+4;
+            var ey=(rect[2]*sn.abs()+rect[3]*cs.abs())*0.5+4;
+            north=lat+(ey-v)/latScale;south=lat-(ey+v)/latScale;
+            west=lon+(u-ex)/lonScale;east=lon+(u+ex)/lonScale;
         }
         var read=0;
         var started=System.getTimer();
@@ -624,7 +672,7 @@ class TrailView extends WatchUi.View {
             if(scale<200 && !inArea){title="Нет участка";}
             if(title.length()>11){title=title.substring(0,10)+"…";}
         }
-        if(pendingDraw && sheet.tiled){title="Карта "+tileCursor+"/"+sheet.tiles.size();}
+        if(pendingDraw && !showingPrevious && sheet.tiled){title="Карта "+tileCursor+"/"+sheet.tiles.size();}
         if(panel.running){title=panel.status();}
         if(inbox.notice.length()>0){title=inbox.notice;}
         text(dc,45,title,0xBEF77D);

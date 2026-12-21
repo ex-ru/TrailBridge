@@ -51,6 +51,47 @@ function testAtlas(logger as Test.Logger) as Boolean {
     view.zoom(0.5);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     logger.debug("T4 zoom disk="+(view.tileReads-disk)+" ms="+(Toybox.System.getTimer()-now));
     Test.assert(view.tileReads==disk);
+    // Новая координата на каждом вызове, даже пока догружаются полосы.
+    view.gps=true;view.follow=true;view.quality=4;
+    view.setFix(3477870,3243660);
+    view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    for(var zoom=0;zoom<2;zoom+=1){
+        if(zoom==1){view.zoom(2.0);}
+        var expected=zoom==0 ? 80.0 : 160.0;
+        Test.assert(view.follow && view.scale==expected);
+        view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+        for(var mode=0;mode<2;mode+=1){
+            panel.rotate=mode==1;
+            view.direction=0.6;
+            view.setFix(3477870,3243660);
+            view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+            var oldPaint=view.paintCount;
+            var oldReads=view.tileReads;
+            view.setFix(3477888,3243682);
+            view.onUpdate(dc);
+            Test.assert(view.reusedPixels>150000 && view.pendingDraw && view.showingPrevious);
+            var steps=0;
+            while(view.pendingDraw && steps<80){
+                steps+=1;
+                view.direction=0.6+0.03*steps;
+                view.setFix(3477888+steps*2,3243682+steps*2);
+                view.onUpdate(dc);
+                Test.assert(view.paintCount==oldPaint+1 && view.scale==expected);
+                Test.assert(view.showingPrevious==view.pendingDraw);
+            }
+            Test.assert(!view.pendingDraw && steps>0);
+            view.direction=1.3;
+            view.setFix(3477910,3243710);
+            view.onUpdate(dc);
+            Test.assert(view.lat==3477910 && view.lon==3243710);
+            while(view.pendingDraw){
+                Test.assert(view.showingPrevious);
+                view.onUpdate(dc);
+            }
+            logger.debug("moving scale="+expected+" rotate="+mode+" steps="+steps+" reads="+(view.tileReads-oldReads));
+        }
+    }
+    panel.rotate=false;view.direction=null;
     view.overview();view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.scale>80000 && view.labelsDrawn>0);
     view.gps=true;view.follow=true;view.quality=4;

@@ -23,3 +23,6 @@ docs/adb-confirmed.png
 *.pbf
 *.log
 __pycache__/
+*.dpapi
+*.idsig
+*.prg.debug.xml

@@ -1,6 +1,6 @@
 <iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="3">
   <iq:application id="6a2a3c759b7844c7ac7395c3a91f39cd" type="watch-app" entry="TrailBridge" name="@Strings.Name" launcherIcon="@Drawables.Mark" minApiLevel="4.2.0">
-    <iq:products><iq:product id="venu3"/></iq:products>
+    <iq:products><iq:product id="venu3"/><iq:product id="venu445mm"/></iq:products>
     <iq:permissions><iq:uses-permission id="Positioning"/><iq:uses-permission id="Communications"/><iq:uses-permission id="Fit"/></iq:permissions>
     <iq:languages><iq:language>eng</iq:language><iq:language>rus</iq:language></iq:languages>
     <iq:barrels/>
