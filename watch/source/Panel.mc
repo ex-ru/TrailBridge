@@ -226,7 +226,7 @@ class TrailPanel {
         var w=row==4 ? 224 : (row==0 ? 310 : 350);
         var y=109+row*60;
         dc.setColor(accent ? 0xC4F58A : 0x173537,Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle((454-w)/2,y,w,53,22);
+        dc.fillRoundedRectangle((view.width-view.menuPx(w))/2,view.menuPx(y),view.menuPx(w),view.menuPx(53),view.menuPx(22));
         view.text(dc,y+26,label,accent ? 0x10201D : 0xF0F6F1);
     }
     function draw(dc){

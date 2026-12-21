@@ -48,7 +48,7 @@ function tiledRoundTrip(logger as Test.Logger) as Boolean {
     view.setFix(nav.startY,nav.startX+50);
     Test.assert(nav.history.size()>0 && view.direction!=null);
     view.panel.rotate=true;
-    var bitmap=Toybox.Graphics.createBufferedBitmap({:width=>454,:height=>454}).get() as Toybox.Graphics.BufferedBitmap;
+    var bitmap=Toybox.Graphics.createBufferedBitmap({:width=>Toybox.System.getDeviceSettings().screenWidth,:height=>Toybox.System.getDeviceSettings().screenHeight}).get() as Toybox.Graphics.BufferedBitmap;
     var dc=bitmap.getDc();
     view.onUpdate(dc);
     while(view.pendingDraw){view.onUpdate(dc);}
@@ -65,7 +65,7 @@ function tiledRoundTrip(logger as Test.Logger) as Boolean {
     while(view.pendingDraw){view.onUpdate(dc);}
     var read=view.tileReads-cold;
     logger.debug("pan reused="+view.reusedPixels+" reads="+read+" total="+tiles.size());
-    Test.assert(view.reusedPixels>190000 && read<tiles.size()/2);
+    Test.assert(view.reusedPixels>190000.0*view.width*view.width/(454*454) && read<tiles.size()/2);
     view.zoom(0.5);view.onUpdate(dc);
     while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.reusedPixels==0);

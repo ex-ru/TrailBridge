@@ -39,6 +39,7 @@ class MainActivity:ComponentActivity(){
     private var preview:ParcelMap?=null
     private var options=MapOptions()
     private var task=false
+    private var transferring=false
     private var note=""
     private var progress=""
     private var shown=false
@@ -52,6 +53,51 @@ class MainActivity:ComponentActivity(){
 
     private val importer=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
         if(uri!=null)importFile(uri,lib.prefs.getBoolean("importMap",false))
+    }
+
+    private val exportLibrary=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")){uri->
+        if(uri!=null)transferLibrary(uri,true)
+    }
+    private val restoreLibrary=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null)transferLibrary(uri,false)
+    }
+
+    private fun transferLibrary(uri:Uri,export:Boolean){
+        if(lib.downloading>=0){announce("Дождитесь загрузки карты");return}
+        job(if(export)"Сохранение и проверка копии…" else "Проверка и восстановление…",exclusive=true,work={
+            if(export){
+                val items=saved.snapshot()
+                requireNotNull(contentResolver.openOutputStream(uri,"wt")).use{LibraryArchive.write(it,items)}
+                val n=requireNotNull(contentResolver.openInputStream(uri)).use{LibraryArchive.verify(it)}
+                check(n==items.size){"Повторная проверка не пройдена"}
+                "Копия сохранена и проверена. Файлов: $n. Участков: ${items.sumOf{it.areas.size}}."
+            }else{
+                var areas=0
+                val n=requireNotNull(contentResolver.openInputStream(uri)).use{stream->
+                    LibraryArchive.read(stream,lib.maps,lib.routes){items->
+                        saved.restore(items)
+                        areas=items.sumOf{it.areas.size}
+                    }
+                }
+                "Библиотека восстановлена. Файлов: $n. Участков: $areas. Выберите карту и проверьте маршруты."
+            }
+        }){message->
+            setPage(2)
+            AlertDialog.Builder(this).setMessage(message).setPositiveButton("Закрыть",null).show()
+        }
+    }
+
+    private fun libraryDialog(){
+        if(task || bridge.busy || lib.downloading>=0){announce("Дождитесь завершения операции");return}
+        val files=lib.all(lib.maps)+lib.all(lib.routes)
+        AlertDialog.Builder(this).setTitle("Перенос библиотеки")
+            .setMessage("Карты, участки и GPX займут примерно ${"%.1f".format(files.sumOf{it.length()}/1048576.0)} МБ. Сохраните файл вне папки приложения. Он содержит личные координаты без шифрования. Дождитесь сообщения о проверке копии. При восстановлении существующие файлы не заменяются.")
+            .setPositiveButton("Сохранить"){_,_->
+                if(files.isEmpty())announce("Библиотека пуста")
+                else exportLibrary.launch("TrailBridge-${System.currentTimeMillis()}.tbbackup")
+            }
+            .setNegativeButton("Восстановить"){_,_->restoreLibrary.launch(arrayOf("*/*"))}
+            .setNeutralButton("Отмена",null).show()
     }
 
     private fun dp(i:Int)=(i*resources.displayMetrics.density+0.5).toInt()
@@ -151,14 +197,14 @@ class MainActivity:ComponentActivity(){
         }
     }
 
-    private fun <T> job(message:String,work:()->T,done:(T)->Unit){
+    private fun <T> job(message:String,work:()->T,exclusive:Boolean=false,done:(T)->Unit){
         if(task || bridge.busy){announce("Дождитесь завершения операции");return}
-        task=true;note=message;render()
+        transferring=exclusive;task=true;note=message;render()
         worker.execute{
             val result=runCatching(work)
             ui.post{
                 if(isDestroyed)return@post
-                task=false;note=""
+                transferring=false;task=false;note=""
                 result.onSuccess(done).onFailure{note=it.message?:"Не удалось открыть данные";announce(note)}
                 render()
             }
@@ -228,6 +274,11 @@ class MainActivity:ComponentActivity(){
                 setOnClickListener{setPage(i)}
             }
             nav.put(item,48,weight=1f)
+        }
+        if(transferring){
+            body.put(label(note,19,green,true),gap=24)
+            body.put(label("Не закрывайте приложение до завершения.",15,muted),gap=12)
+            return
         }
         syncPanel()
         if(page==0)home() else if(page==1)routes() else maps()
@@ -673,6 +724,7 @@ class MainActivity:ComponentActivity(){
         body.put(label("Откройте скачанную карту, чтобы увидеть маршруты и сохранённые участки.",15,muted),gap=5)
         body.put(button("Выбрать страну",true){catalogue()},54,16)
         body.put(button("Открыть файл .map"){browse(true)},50,10)
+        body.put(button("Перенос библиотеки"){libraryDialog()},50,10)
         val files=lib.all(lib.maps)
         section("НА ТЕЛЕФОНЕ   ·   ${files.size}")
         for(f in files){

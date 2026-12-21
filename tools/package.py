@@ -1,10 +1,12 @@
 """Собирает два локальных архива по списку разрешённых путей."""
 from hashlib import sha256
 from pathlib import Path
+import json
 from zipfile import ZipFile, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
 dist = root / "dist"
+devices = json.loads((root / "tools/devices.json").read_text(encoding="utf-8"))
 sources = [
     ".gitattributes", ".gitignore", "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png", "samples", "tools",
     ".github/workflows/android.yml",
@@ -14,12 +16,12 @@ sources = [
     "watch/manifest.xml", "watch/monkey.jungle", "watch/test.jungle",
     "watch/source", "watch/resources", "watch/tests", "watch/smoke",
 ]
-install = ["dist/TrailBridge.apk", "dist/TrailBridge.prg", "dist/TrailBridge-venu445mm.prg", "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png",
+install = ["dist/TrailBridge.apk", *["dist/TrailBridge.prg" if d == "venu3" else f"dist/TrailBridge-{d}.prg" for d in devices], "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png",
            "samples", "android/app/src/main/assets/credits.txt", "android/app/src/main/assets/licenses"]
 
 
 def pack(entries, name):
-    out = dist / f"TrailBridge-0.7.1-{name}.zip"
+    out = dist / f"TrailBridge-0.8.0-{name}.zip"
     with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
         for key in entries:
             path = root / key

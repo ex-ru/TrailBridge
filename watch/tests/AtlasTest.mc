@@ -27,7 +27,7 @@ function testAtlas(logger as Test.Logger) as Boolean {
     panel.tap(255);panel.tap(135);Test.assert(panel.page==7 && !panel.running && view.lon>3300000);
     panel.tap(315);panel.tap(315);Test.assert(panel.page==8);
     panel.tap(135);Test.assert(panel.page==0 && view.lon<3300000);
-    var bitmap=Graphics.createBufferedBitmap({:width=>454,:height=>454}).get() as Graphics.BufferedBitmap;
+    var bitmap=Graphics.createBufferedBitmap({:width=>Toybox.System.getDeviceSettings().screenWidth,:height=>Toybox.System.getDeviceSettings().screenHeight}).get() as Graphics.BufferedBitmap;
     var dc=bitmap.getDc();
     view.scale=200.0;
     view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
@@ -38,14 +38,14 @@ function testAtlas(logger as Test.Logger) as Boolean {
     Test.assert(view.pendingDraw || view.tileReads>coarse);
     view.pan(8,6);view.onUpdate(dc);
     while(view.pendingDraw){view.onUpdate(dc);}
-    Test.assert(view.reusedPixels>190000);
+    Test.assert(view.reusedPixels>190000.0*view.width*view.width/(454*454));
     logger.debug("T4 labels="+sheet.labels.size()+" visible="+view.labelsDrawn+" reads="+view.tileReads);
     logger.debug("Indexed frames="+store.skipped);
     Test.assert(view.tileReads>0 && view.labelsDrawn>0 && store.skipped>30);
     Test.assert(view.groundCount>0);
     var before=view.tileReads;
     view.pan(10,8);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
-    Test.assert(view.reusedPixels>190000);
+    Test.assert(view.reusedPixels>190000.0*view.width*view.width/(454*454));
     logger.debug("T4 small pan disk="+(view.tileReads-before)+" hits="+view.cacheHits);
     var disk=view.tileReads;var now=Toybox.System.getTimer();
     view.zoom(0.5);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
@@ -69,7 +69,7 @@ function testAtlas(logger as Test.Logger) as Boolean {
             var oldReads=view.tileReads;
             view.setFix(3477888,3243682);
             view.onUpdate(dc);
-            Test.assert(view.reusedPixels>150000 && view.pendingDraw && view.showingPrevious);
+            Test.assert(view.reusedPixels>150000.0*view.width*view.width/(454*454) && view.pendingDraw && view.showingPrevious);
             var steps=0;
             while(view.pendingDraw && steps<80){
                 steps+=1;
@@ -101,7 +101,7 @@ function testAtlas(logger as Test.Logger) as Boolean {
     Test.assert(view.lon==3304500 && view.localDetail && view.scale<200 && view.labelsDrawn>0);
     view.focus((sheet.areas as Array<Array>)[0]);
     view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
-    panel.mark(230,205);Test.assert(panel.page==9 && panel.targetY>view.lat);
+    panel.mark(view.width/2+3,view.width/2-22);Test.assert(panel.page==9 && panel.targetY>view.lat);
     panel.tap(255);Test.assert(panel.targetY==null);
     view.py=3468500;view.px=3304500;panel.routes();
     Test.assert(panel.choice==1);
@@ -109,9 +109,9 @@ function testAtlas(logger as Test.Logger) as Boolean {
     panel.mode=4;panel.tap(135);
     Test.assert(panel.running && panel.nav.total>0 && panel.nav.startY==3468500);
     panel.running=false;panel.page=0;
-    panel.mark(250,220);panel.tap(135);
+    panel.mark(view.width/2+23,view.width/2-7);panel.tap(135);
     Test.assert(panel.pointMode && panel.running && panel.nav.total==0 && panel.pointDistance(panel.targetY,panel.targetX)>0);
-    panel.drawTarget(dc,227);
+    panel.drawTarget(dc,view.width/2);
     var beforeId=store.version;
     var head=WatchUi.loadResource(ids[0]) as Array<String>;
     Test.assert(!store.accept(head[0],false));

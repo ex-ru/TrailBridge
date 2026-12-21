@@ -160,7 +160,7 @@ class TrailView extends WatchUi.View {
     var py=null;
     var px=null;
     var info=false;
-    var width=454;
+    var width=System.getDeviceSettings().screenWidth;
     var latScale;
     var lonScale;
     var island;
@@ -398,9 +398,22 @@ class TrailView extends WatchUi.View {
         var limit=sheet!=null && sheet!=island && sheet.radius>0 ? sheet.radius*1.6 : 170000.0;
         if (scale>limit) {scale=limit;}
     }
+    // Координаты меню заданы для экрана 454. Карта работает в физических пикселях.
+    function menuPx(value){return (value*width+227)/454;}
     function text(dc,y,label,color) {
         dc.setColor(color,Graphics.COLOR_TRANSPARENT);
-        dc.drawText(width/2,y,Graphics.FONT_XTINY,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+        if(panel.page>0){y=menuPx(y);}
+        var font=Graphics.FONT_XTINY;
+        var dy=(y-width/2).abs()+dc.getFontHeight(font)/2;
+        if(dy<width/2){
+            var limit=2*Math.sqrt(width*width/4-dy*dy)-10;
+            if(dc.getTextWidthInPixels(label,font)>limit){
+                var n=label.length();
+                while(n>1 && dc.getTextWidthInPixels(label.substring(0,n)+"…",font)>limit){n-=1;}
+                label=label.substring(0,n)+"…";
+            }
+        }
+        dc.drawText(width/2,y,font,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
     }
     hidden function fillGround(dc,p as Array<Number>,mid){
         var points=[];
@@ -501,7 +514,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.7.1",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.8.0",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
@@ -531,7 +544,7 @@ class TrailView extends WatchUi.View {
                 if(item[2]!=rank){continue;}
                 var u=(item[1]-lon)*lonScale;var v=(lat-item[0])*latScale;
                 var x=mid+(u*cs+v*sn).toNumber();var y=mid+(v*cs-u*sn).toNumber();
-                if(x<55 || x>width-55 || y<106 || y>width-105 || (x>300 && (y-mid).abs()>32)){continue;}
+                if(x<55 || x>width-55 || y<106 || y>width-105 || (x>width-154 && (y-mid).abs()>32)){continue;}
                 var w=dc.getTextWidthInPixels(item[3],Graphics.FONT_XTINY)/2+4;
                 if(x-w<8 || x+w>width-8){continue;}
                 var ok=true;
@@ -731,7 +744,7 @@ class Touch extends WatchUi.InputDelegate {
     }
     function tapAt(x,y){
         var m=view.width/2;
-        if(view.panel.page>0){view.panel.tap(y);}
+        if(view.panel.page>0){view.panel.tap(y*454/view.width);}
         else if(view.info){view.info=false;}
         else if(y<80){view.panel.page=1;}
         else if(y>view.width-80){view.toggleGps();}
@@ -770,6 +783,10 @@ class Touch extends WatchUi.InputDelegate {
     }
     function keyAction(key) as Boolean {
         var panel=view.panel;
+        if(panel.page==0 && !view.info && (key==WatchUi.KEY_UP || key==WatchUi.KEY_DOWN)){
+            view.zoom(key==WatchUi.KEY_UP ? 0.5 : 2.0);
+            WatchUi.requestUpdate();return true;
+        }
         if(key==WatchUi.KEY_ENTER){
             if(panel.page==1){panel.tap(135);}else{panel.page=1;}
             WatchUi.requestUpdate();return true;
