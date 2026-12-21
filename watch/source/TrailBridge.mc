@@ -496,7 +496,8 @@ class TrailView extends WatchUi.View {
             screen.drawBitmap(dragX,dragY,bitmap);
             return;
         }
-        if(pendingDraw && zoomSide>0){
+        // Без масштабирования растров показываем новые тайлы и GPX в целевом масштабе.
+        if(pendingDraw && zoomSide>0 && (screen has :drawScaledBitmap)){
             var off=(width-zoomSide)/2;
             screen.setColor(0xFFFFFF,0x0B191E);screen.clear();
             screen.drawScaledBitmap(off,off,zoomSide,zoomSide,spare.get());
@@ -514,7 +515,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.8.0",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.9.0",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
