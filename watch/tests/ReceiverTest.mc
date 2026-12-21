@@ -5,7 +5,7 @@ import Toybox.System;
 import Toybox.Graphics;
 
 function speed(logger as Test.Logger,view,tag) {
-    var bitmap=Graphics.createBufferedBitmap({:width=>454,:height=>454,
+    var bitmap=Graphics.createBufferedBitmap({:width=>Toybox.System.getDeviceSettings().screenWidth,:height=>Toybox.System.getDeviceSettings().screenHeight,
         :palette=>[0x0B191E,0x489FE0,0xE2B265,0x718D92,0x8ACD95,0xFF7044,0xFFFFFF,0xBEF77D,0x75B685,0x927E71,0x56DFFF,0xFEE180]}).get() as Graphics.BufferedBitmap;
     var dc=bitmap.getDc();
     var start=System.getTimer();

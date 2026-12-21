@@ -37,8 +37,26 @@ class SavedAreas(private val lib:Library){
         for(file in lib.all(lib.maps))write(file,all(file).map{if(it.route==route.name)it.copy(route=null) else it})
     }
     private fun write(file:File,items:List<SavedArea>){
+        lib.prefs.edit().putString(key(file),encode(items)).apply()
+    }
+    private fun encode(items:List<SavedArea>):String{
         val a=JSONArray()
         for((r,name,route) in items)a.put(JSONArray().put(r.lat).put(r.lon).put(r.km).put(name).put(route.orEmpty()))
-        lib.prefs.edit().putString(key(file),a.toString()).apply()
+        return a.toString()
+    }
+
+    fun snapshot():List<ArchiveItem> = lib.all(lib.routes).map{ArchiveItem(it,lib.label(it))} +
+        lib.all(lib.maps).map{ArchiveItem(it,lib.label(it),all(it),lib.prefs.getString("source/"+it.name,null).orEmpty())}
+
+    fun restore(items:List<ArchiveItem>){
+        val edit=lib.prefs.edit()
+        for((file,label,areas,source) in items){
+            edit.putString("label/"+file.name,label)
+            if(file.extension.equals("map",true)){
+                edit.putString(key(file),encode(areas))
+                if(source in lib.catalog)edit.putString("source/"+file.name,source)
+            }
+        }
+        check(edit.commit()){"Не удалось сохранить описания карт"}
     }
 }
