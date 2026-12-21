@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="TrailBridge" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Троодос · тестовый трек</name>
+    <desc>Синтетический пример для теста передачи и отрисовки. Не использовать для похода.</desc>
+    <trkseg>
+      <trkpt lat="34.9201" lon="32.8745"/>
+      <trkpt lat="34.9216" lon="32.8741"/>
+      <trkpt lat="34.9232" lon="32.8759"/>
+      <trkpt lat="34.9240" lon="32.8758"/>
+      <trkpt lat="34.9231" lon="32.8781"/>
+      <trkpt lat="34.9212" lon="32.8798"/>
+      <trkpt lat="34.9196" lon="32.8780"/>
+      <trkpt lat="34.9188" lon="32.8764"/>
+      <trkpt lat="34.9201" lon="32.8745"/>
+    </trkseg>
+  </trk>
+</gpx>

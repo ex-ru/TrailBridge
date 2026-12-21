@@ -1,0 +1,138 @@
+import Toybox.Lang;
+import Toybox.Test;
+import Toybox.WatchUi;
+import Toybox.Graphics;
+
+(:test)
+function testAtlas(logger as Test.Logger) as Boolean {
+    var ids=atlasIds() as Array;
+    var inbox=new Transfer();
+    inbox.start();while(inbox.restoring){inbox.restoreStep();}
+    for(var i=0;i<ids.size();i+=1){
+        var batch=WatchUi.loadResource(ids[i]) as Array<String>;
+        for(var j=0;j<batch.size();j+=1){
+            var done=inbox.accept(batch[j],false);
+            if(!inbox.failure.equals("")){logger.error(inbox.failure);return false;}
+            Test.assert(done==(i==ids.size()-1 && j==batch.size()-1));
+        }
+    }
+    var store=new Transfer();store.start();while(store.restoring){store.restoreStep();}
+    var sheet=store.saved;
+    Test.assert(sheet!=null && sheet.multi && sheet.country.equals("Кипр"));
+    Test.assert(sheet.areas.size()==2 && sheet.tracks.size()==2 && sheet.labels.size()>0);
+    var view=new TrailView(store);
+    var panel=view.panel;
+    view.py=3477870;view.px=3243660;
+    panel.page=1;panel.tap(135);Test.assert(panel.page==6 && !panel.running);
+    panel.tap(255);panel.tap(135);Test.assert(panel.page==7 && !panel.running && view.lon>3300000);
+    panel.tap(315);panel.tap(315);Test.assert(panel.page==8);
+    panel.tap(135);Test.assert(panel.page==0 && view.lon<3300000);
+    var bitmap=Graphics.createBufferedBitmap({:width=>454,:height=>454}).get() as Graphics.BufferedBitmap;
+    var dc=bitmap.getDc();
+    view.scale=200.0;
+    view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    var coarse=view.tileReads;
+    Test.assert(coarse<=27 && view.groundCount==0);
+    view.scale=160.0;
+    view.onUpdate(dc);
+    Test.assert(view.pendingDraw || view.tileReads>coarse);
+    view.pan(8,6);view.onUpdate(dc);
+    while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(view.reusedPixels>190000);
+    logger.debug("T4 labels="+sheet.labels.size()+" visible="+view.labelsDrawn+" reads="+view.tileReads);
+    logger.debug("Indexed frames="+store.skipped);
+    Test.assert(view.tileReads>0 && view.labelsDrawn>0 && store.skipped>30);
+    Test.assert(view.groundCount>0);
+    var before=view.tileReads;
+    view.pan(10,8);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(view.reusedPixels>190000);
+    logger.debug("T4 small pan disk="+(view.tileReads-before)+" hits="+view.cacheHits);
+    var disk=view.tileReads;var now=Toybox.System.getTimer();
+    view.zoom(0.5);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    logger.debug("T4 zoom disk="+(view.tileReads-disk)+" ms="+(Toybox.System.getTimer()-now));
+    Test.assert(view.tileReads==disk);
+    // Новая координата на каждом вызове, даже пока догружаются полосы.
+    view.gps=true;view.follow=true;view.quality=4;
+    view.setFix(3477870,3243660);
+    view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    for(var zoom=0;zoom<2;zoom+=1){
+        if(zoom==1){view.zoom(2.0);}
+        var expected=zoom==0 ? 80.0 : 160.0;
+        Test.assert(view.follow && view.scale==expected);
+        view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+        for(var mode=0;mode<2;mode+=1){
+            panel.rotate=mode==1;
+            view.direction=0.6;
+            view.setFix(3477870,3243660);
+            view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+            var oldPaint=view.paintCount;
+            var oldReads=view.tileReads;
+            view.setFix(3477888,3243682);
+            view.onUpdate(dc);
+            Test.assert(view.reusedPixels>150000 && view.pendingDraw && view.showingPrevious);
+            var steps=0;
+            while(view.pendingDraw && steps<80){
+                steps+=1;
+                view.direction=0.6+0.03*steps;
+                view.setFix(3477888+steps*2,3243682+steps*2);
+                view.onUpdate(dc);
+                Test.assert(view.paintCount==oldPaint+1 && view.scale==expected);
+                Test.assert(view.showingPrevious==view.pendingDraw);
+            }
+            Test.assert(!view.pendingDraw && steps>0);
+            view.direction=1.3;
+            view.setFix(3477910,3243710);
+            view.onUpdate(dc);
+            Test.assert(view.lat==3477910 && view.lon==3243710);
+            while(view.pendingDraw){
+                Test.assert(view.showingPrevious);
+                view.onUpdate(dc);
+            }
+            logger.debug("moving scale="+expected+" rotate="+mode+" steps="+steps+" reads="+(view.tileReads-oldReads));
+        }
+    }
+    panel.rotate=false;view.direction=null;
+    view.overview();view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(view.scale>80000 && view.labelsDrawn>0);
+    view.gps=true;view.follow=true;view.quality=4;
+    view.setFix(3517000,3336000);Test.assert(!view.localDetail && view.scale>=10000);
+    view.setFix(3468500,3304500);view.onUpdate(dc);
+    while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(view.lon==3304500 && view.localDetail && view.scale<200 && view.labelsDrawn>0);
+    view.focus((sheet.areas as Array<Array>)[0]);
+    view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    panel.mark(230,205);Test.assert(panel.page==9 && panel.targetY>view.lat);
+    panel.tap(255);Test.assert(panel.targetY==null);
+    view.py=3468500;view.px=3304500;panel.routes();
+    Test.assert(panel.choice==1);
+    panel.tap(135);Test.assert(!panel.running && panel.page==7);
+    panel.mode=4;panel.tap(135);
+    Test.assert(panel.running && panel.nav.total>0 && panel.nav.startY==3468500);
+    panel.running=false;panel.page=0;
+    panel.mark(250,220);panel.tap(135);
+    Test.assert(panel.pointMode && panel.running && panel.nav.total==0 && panel.pointDistance(panel.targetY,panel.targetX)>0);
+    panel.drawTarget(dc,227);
+    var beforeId=store.version;
+    var head=WatchUi.loadResource(ids[0]) as Array<String>;
+    Test.assert(!store.accept(head[0],false));
+    Test.assert(!store.accept(head[2],false));
+    Test.assert(store.version.equals(beforeId) && store.saved==sheet);
+    var restored=new Transfer();restored.start();while(restored.restoring){restored.restoreStep();}
+    Test.assert(restored.version.equals(beforeId) && restored.offset(beforeId).equals("R"+beforeId+"1"));
+    var commands=WatchUi.loadResource(Rez.JsonData.DeltaCommands) as Array<String>;
+    var stamps=WatchUi.loadResource(Rez.JsonData.DeltaIndex) as Array<String>;
+    Test.assert(restored.inventory(0).equals("I000"+stamps[0]));
+    Test.assert(!restored.reuse(commands[0]));
+    var retry=new Transfer();retry.start();while(retry.restoring){retry.restoreStep();}
+    var goal=commands[0].substring(2,9);
+    Test.assert(retry.offset(goal).equals("R"+goal+"4"));
+    for(var step=1;step<commands.size();step+=1){
+        Test.assert(retry.reuse(commands[step])==(step==commands.size()-1));
+        Test.assert(retry.failure.equals(""));
+    }
+    Test.assert(retry.version.equals(goal) && retry.saved.tracks.size()==1 && retry.saved.areas.size()==2);
+    Test.assert(retry.clearAtlas().equals("OKCLEAR07"));
+    var clean=new Transfer();clean.start();Test.assert(!clean.available());
+    view.onHide();
+    return true;
+}

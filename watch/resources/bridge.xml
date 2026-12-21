@@ -1,0 +1,8 @@
+<resources>
+<string id="Name">TrailBridge</string>
+<bitmap id="Mark" filename="mark.svg"/>
+<jsonData id="Island0" filename="cyprus0.json"/>
+<jsonData id="Island1" filename="cyprus1.json"/>
+<jsonData id="Island2" filename="cyprus2.json"/>
+<jsonData id="Island3" filename="cyprus3.json"/>
+</resources>
