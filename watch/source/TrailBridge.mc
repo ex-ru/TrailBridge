@@ -529,7 +529,7 @@ class TrailView extends WatchUi.View {
             if(!pendingDraw && hits==0 && sheet.route.size()==0 && labelsDrawn==0 && reusedPixels==0 && !panel.pointMode){
                 text(dc,mid,"Нет объектов в окне",0x10201D);
             }
-        }
+        }else{drawIslandLabels(dc,sheet,mid);}
         panel.drawTarget(dc,mid);
         hud(dc,sheet,mid);
     }
@@ -569,9 +569,7 @@ class TrailView extends WatchUi.View {
         lonScale=latScale*Math.cos(lat*0.0000001745329252);
         var dy=(mid/latScale).toNumber()+1;
         var dx=(mid/lonScale).toNumber()+1;
-        var local=!sheet.multi && sheet.tiles.size()==0 && sheet.paths.size()==0 && sheet.lat0>=3440000 && sheet.lat0<=3580000 &&
-                  sheet.lon0>=3220000 && sheet.lon0<=3475000;
-        var background=local ? island : sheet;
+        var background=mapBackground(sheet);
         var bounds=background.boxes as Array<Number>;
         var paths=background.paths as Array<Array<Number>>;
         var route=(panel.pointMode ? [] : sheet.route) as Array<Array<Number>>;
@@ -630,7 +628,16 @@ class TrailView extends WatchUi.View {
             budget-=paths[i].size();
             hits+=1;
         }
-        if(background==island && rotation==0){
+        return true;
+    }
+    hidden function mapBackground(sheet){
+        var fallback=!sheet.multi && sheet.tiles.size()==0 && sheet.paths.size()==0 && sheet.lat0>=3440000 && sheet.lat0<=3580000 &&
+                  sheet.lon0>=3220000 && sheet.lon0<=3475000;
+        return fallback ? island : sheet;
+    }
+    // Сглаженные шрифты требуют полноцветного экрана, а карта хранится в палитровом буфере.
+    hidden function drawIslandLabels(dc,sheet,mid){
+        if(mapBackground(sheet)==island && rotation==0){
             var coords=locations as Array<Number>;
             var labels=names as Array<String>;
             for(var j=0;j<labels.size();j+=1){
@@ -645,8 +652,7 @@ class TrailView extends WatchUi.View {
                 }
             }
         }
-        if(reusedPixels==0 && hits==0 && route.size()==0 && !sheet.multi){text(dc,mid,"Нет деталей",0xE2B265);}
-        return true;
+        if(!pendingDraw && reusedPixels==0 && hits==0 && sheet.route.size()==0 && !panel.pointMode){text(dc,mid,"Нет деталей",0xE2B265);}
     }
     hidden function hud(dc,sheet,mid) {
         if(panel.running && panel.nav!=null){
