@@ -7,8 +7,13 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root = Path(__file__).resolve().parents[1]
 dist = root / "dist"
 devices = json.loads((root / "tools/devices.json").read_text(encoding="utf-8"))
+documentation = [
+    "README.md", "README.en.md", "docs/testing.md", "docs/testing.en.md", "docs/sync-07.png",
+    "docs/screenshots/android-area.png", "docs/screenshots/android-preview.png",
+    "docs/screenshots/watch-start.png", "docs/screenshots/watch-map.png",
+]
 sources = [
-    ".gitattributes", ".gitignore", "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png", "samples", "tools",
+    ".gitattributes", ".gitignore", "LICENSE", *documentation, "samples", "tools",
     ".github/workflows/android.yml",
     "android/.gitignore", "android/app/src", "android/app/build.gradle.kts",
     "android/settings.gradle.kts", "android/gradle.properties",
@@ -16,7 +21,7 @@ sources = [
     "watch/manifest.xml", "watch/monkey.jungle", "watch/test.jungle",
     "watch/source", "watch/resources", "watch/tests", "watch/smoke",
 ]
-install = ["dist/TrailBridge.apk", *["dist/TrailBridge.prg" if d == "venu3" else f"dist/TrailBridge-{d}.prg" for d in devices], "LICENSE", "README.md", "docs/testing.md", "docs/sync-07.png",
+install = ["dist/TrailBridge.apk", *["dist/TrailBridge.prg" if d == "venu3" else f"dist/TrailBridge-{d}.prg" for d in devices], "LICENSE", *documentation,
            "samples", "android/app/src/main/assets/credits.txt", "android/app/src/main/assets/licenses"]
 
 

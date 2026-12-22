@@ -1,5 +1,7 @@
 # Проверка TrailBridge 0.9.0
 
+**Русский** · [English](testing.en.md)
+
 ## Воспроизведение
 
 1. Установите Android SDK 37, JDK и Connect IQ SDK с профилями из tools/devices.json. Укажите в `$env:TRAIL_TEST_DIR` отдельный каталог с тестовыми файлами [cyprus.map](https://download.mapsforge.org/maps/v5/europe/cyprus.map) и [monaco.map](https://download.mapsforge.org/maps/v5/europe/monaco.map). Запустите симулятор и укажите в `$env:CIQ_KEY` путь к своему ключу DER. Карты не входят в репозиторий.

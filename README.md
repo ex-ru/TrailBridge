@@ -1,6 +1,14 @@
 # TrailBridge
 
+**Русский** · [English](README.en.md) · [Скачать 0.9.0](https://github.com/ex-ru/TrailBridge/releases/tag/v0.9.0)
+
 Офлайн-карты, пешие маршруты GPX и запись походов для Android и Garmin. На телефоне можно хранить несколько стран и треков, а на часы отправлять выбранную область с подробными тропами. После синхронизации карта и GPX доступны без телефона и интернета. Интерфейс на русском языке.
+
+| 1. Выберите участок | 2. Сверьте данные с часами | 3. Запустите поход |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/android-area.png" width="240" alt="Android. Участок радиусом 1 км вокруг трека в Троодосе"> | <img src="docs/screenshots/android-preview.png" width="240" alt="Android. После синхронизации на часах один участок и один GPX"> | <img src="docs/screenshots/watch-start.png" width="240" alt="Venu 3. Выбор типа активности и направления по GPX"><br><img src="docs/screenshots/watch-map.png" width="240" alt="Venu 3. Трек и положение на развилке в масштабе 80 м"> |
+
+На экранах эмулятора Android и симулятора Venu 3 показан [тестовый маршрут по Троодосу](samples/troodos.gpx). Круг показывает радиус, квадрат обозначает границы участка. Красная линия — трек GPX, синяя точка — смоделированная позиция на часах. Данные карты © [участники OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Скачать 0.9.0
 
