@@ -119,54 +119,83 @@ class Transfer {
         return false;
     }
 
-    hidden function value(chars as Array<Char>, at) {
-        return (chars[at].toNumber()-48)*4096 +
-            (chars[at+1].toNumber()-48)*64 + chars[at+2].toNumber()-48 - 131072;
+    // Символы переводим в числа одним системным вызовом. Поэлементный toNumber() на часах заметно дороже.
+    // Смещения основания 48 вынесены в y0 и x0, поэтому в цикле остаются только сдвиги разрядов.
+    // null означает повреждённый блок. Проверка символов и суммы выполняется при приёме.
+    hidden function lines(b as Array<Number>,a,y0,x0,f,compact){
+        var rows=[] as Array<Array<Number>>;
+        var end=b.size();
+        if(compact){
+            y0-=3120*f;x0-=3120*f;
+            while(a<end){
+                if(a+6>end){return null;}
+                var kind=b[a]-48;var size=2*(b[a+1]-48);
+                a+=2;
+                if(kind<1 || kind>9 || size<(kind>7 ? 2 : 4) || a+2*size>end){return null;}
+                var row=new [1+size] as Array<Number>;
+                row[0]=kind;
+                for(var j=1;j<=size;j+=2){
+                    row[j]=y0+(b[a]*64+b[a+1])*f;
+                    row[j+1]=x0+(b[a+2]*64+b[a+3])*f;
+                    a+=4;
+                }
+                rows.add(row);
+            }
+            return rows;
+        }
+        y0-=330800*f;x0-=330800*f;
+        while(a<end){
+            if(a+3>end){return null;}
+            var kind=b[a]-48;var count=b[a+1]*64+b[a+2]-3120;
+            a+=3;
+            if(kind<1 || kind>9 || count<2 || count>115 || a+6*count>end){return null;}
+            var row=new [1+2*count] as Array<Number>;
+            row[0]=kind;
+            for(var j=1;j<=2*count;j+=2){
+                row[j]=y0+(b[a]*4096+b[a+1]*64+b[a+2])*f;
+                row[j+1]=x0+(b[a+3]*4096+b[a+4]*64+b[a+5])*f;
+                a+=6;
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
-    hidden function decode(block, first, target, verify) {
-        var chars = block.toCharArray() as Array<Char>;
-        for (var i=0; i<chars.size(); i+=1) {
-            var code = chars[i].toNumber();
+    hidden function decode(block, first, target) {
+        var b = block.toUtf8Array() as Array<Number>;
+        var sum=hash;
+        for (var i=0; i<b.size(); i+=1) {
+            var code = b[i];
             if (code<48 || code>111) { return false; }
-            if(verify){hash = (hash*31 + code) % 1000003;}
+            sum = (sum*31 + code) % 1000003;
         }
-        var a = first;
-        while (a < chars.size()) {
-            if (a+3 > chars.size()) { return false; }
-            var kind = chars[a].toNumber()-48;
-            var count = (chars[a+1].toNumber()-48)*64 + chars[a+2].toNumber()-48;
-            a += 3;
-            if (kind<1 || kind>9 || count<2 || count>115 || a+6*count>chars.size()) { return false; }
-            var coords = new [1+count*2] as Array<Number>;
-            coords[0] = kind;
-            for (var j=1; j<coords.size(); j+=2) {
-                coords[j] = target.lat0 + value(chars,a)*target.factor;
-                coords[j+1] = target.lon0 + value(chars,a+3)*target.factor;
-                a += 6;
-            }
-            target.add(coords);
-        }
+        hash=sum;
+        var rows=lines(b,first,target.lat0,target.lon0,1,false) as Array<Array<Number>>?;
+        if(rows==null){return false;}
+        for(var j=0;j<rows.size();j+=1){target.add(rows[j]);}
         return true;
     }
 
     hidden function titleOf(text){
-        var a=text.toCharArray() as Array<Char>;
+        var a=text.toUtf8Array() as Array<Number>;
         var result="";
         for(var i=0;i+2<a.size();i+=3){
-            var n=value(a,i)+131072;
+            var n=a[i]*4096+a[i+1]*64+a[i+2]-199728;
             if(n>=32 && n<65536){result+=n.toChar().toString();}
         }
         return result;
     }
     hidden function atlasFrame(packet,part){
-        var chars=packet.substring(15,null).toCharArray() as Array<Char>;
+        var b=packet.toUtf8Array() as Array<Number>;
         var stamp=0;
-        for(var j=0;j<chars.size();j+=1){
-            var n=chars[j].toNumber();
-            hash=(hash*31+n)%1000003;
+        var sum=hash;
+        for(var j=15;j<b.size();j+=1){
+            var n=b[j];
+            if(n<48 || n>111){return false;}
+            sum=(sum*31+n)%1000003;
             stamp=(stamp*131+n)%9999991;
         }
+        hash=sum;
         pending.stamps.add(stamp);
         var y=packet.substring(15,23).toNumber()-9000000;
         var x=packet.substring(23,31).toNumber()-18000000;
@@ -199,11 +228,15 @@ class Transfer {
             }
             return true;
         }
-        var overview=kind.equals("O");
-        if(!overview && !kind.equals("F") && !kind.equals("G") && !kind.equals("D")){return false;}
+        // E и P — компактные блоки 0.10, D и O — блоки 0.7–0.9.
+        var compact=kind.equals("E") || kind.equals("P");
+        var overview=kind.equals("O") || kind.equals("P");
+        if(!compact && !overview && !kind.equals("F") && !kind.equals("G") && !kind.equals("D")){return false;}
         var target=new Sheet(y,x,r);
-        if(overview){if(r>200){return false;}target.factor=r;}
-        if(!decode(data,0,target,false)){return false;}
+        if((overview || compact) && r>200){return false;}
+        var rows=lines(b,37,y,x,overview || compact ? r : 1,compact) as Array<Array<Number>>?;
+        if(rows==null){return false;}
+        for(var m=0;m<rows.size();m+=1){target.add(rows[m]);}
         if(kind.equals("G")){
             if(pending.tracks.size()==0 || target.paths.size()>0){return false;}
             var group=(pending.tracks as Array<Array>)[pending.tracks.size()-1] as Array;
@@ -270,7 +303,7 @@ class Transfer {
                 if(!atlasFrame(packet,part)){return stopTransfer("Ошибка атласа");}
             }else{
             var target=(tiled ? new Sheet(pending.lat0,pending.lon0,pending.radius) : pending) as Sheet;
-            if (!decode(packet.substring(part==0 ? at : at+21,null),part==0 ? 21 : 0,target,true)) {
+            if (!decode(packet.substring(part==0 ? at : at+21,null),part==0 ? 21 : 0,target)) {
                 return stopTransfer("Ошибка линий");
             }
             if(tiled){
@@ -310,18 +343,31 @@ class Transfer {
     function readTile(sheet,index){
         try{
             var packet=Application.Storage.getValue(key(sheet.bank,index));
-            var tile=new Sheet(sheet.lat0,sheet.lon0,sheet.radius);
-            if(packet!=null && sheet.multi){
-                tile.lat0=packet.substring(15,23).toNumber()-9000000;
-                tile.lon0=packet.substring(23,31).toNumber()-18000000;
-                if(packet.substring(36,37).equals("O")){tile.factor=packet.substring(31,36).toNumber();}
+            if(packet!=null){
+                var y=sheet.lat0;var x=sheet.lon0;var f=1;var compact=false;
+                if(sheet.multi){
+                    y=packet.substring(15,23).toNumber()-9000000;
+                    x=packet.substring(23,31).toNumber()-18000000;
+                    var kind=packet.substring(36,37);
+                    compact=kind.equals("E") || kind.equals("P");
+                    if(compact || kind.equals("O")){f=packet.substring(31,36).toNumber();}
+                }
+                var rows=lines(packet.toUtf8Array() as Array<Number>,sheet.multi ? 37 : 36,y,x,f,compact) as Array<Array<Number>>?;
+                if(rows!=null){
+                    if(sheet.multi){return rows;}
+                    // В T3 линии GPX лежат вместе с картой и уже находятся в памяти.
+                    var map=[] as Array<Array<Number>>;
+                    for(var i=0;i<rows.size();i+=1){if(rows[i][0]!=5){map.add(rows[i]);}}
+                    return map;
+                }
             }
-            if(packet!=null && decode(packet.substring(sheet.multi ? 37 : 36,null),0,tile,false)){return tile.paths;}
         }catch(e){}
         notice="Ошибка чтения";
         return [];
     }
 
+    // Объём последнего блока. Короткие блоки можно восстанавливать по нескольку за вызов.
+    var weight=0;
     function restoreStep() {
         try {
             var bank=restoringStage ? (slot==1 ? 2 : 1) : slot;
@@ -334,6 +380,7 @@ class Transfer {
             }
             var packet=Application.Storage.getValue(key(bank,nextPart));
             if (packet==null) { stopTransfer("Неполная карта"); restoring=false;return true; }
+            weight=packet.length();
             if (accept(packet,true)) {
                 if(!restoringStage && staged>0){restoringStage=true;return false;}
                 restoring=false;return true;
@@ -350,7 +397,6 @@ class Sheet {
     var stamps as Array<Number> = [];
     var tiled=false;
     var multi=false;
-    var factor=1;
     var country="";
     var areas as Array<Array> = [];
     var tracks as Array<Array> = [];

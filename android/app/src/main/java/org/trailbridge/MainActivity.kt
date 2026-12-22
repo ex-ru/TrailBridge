@@ -1,37 +1,50 @@
 package org.trailbridge
 
 import android.app.AlertDialog
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
+import com.garmin.android.connectiq.IQDevice
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.*
 
 class MainActivity:ComponentActivity(){
     private lateinit var lib:Library
     private lateinit var bridge:Bridge
     private lateinit var body:LinearLayout
     private lateinit var nav:LinearLayout
+    private lateinit var action:LinearLayout
+    private var syncText:TextView?=null
+    private var syncBar:ProgressBar?=null
     private lateinit var scroll:ScrollView
     private lateinit var watch:TextView
     private val worker=Executors.newSingleThreadExecutor()
     private val ui=Handler(Looper.getMainLooper())
     private var page=0
+    private var leave:(Boolean)->Unit={}
     private var currentMap:File?=null
     private var currentTrack:File?=null
     private var track:Track?=null
@@ -115,18 +128,38 @@ class MainActivity:ComponentActivity(){
         typeface=Typeface.create("sans-serif",if(bold)Typeface.BOLD else Typeface.NORMAL)
         setLineSpacing(dp(2).toFloat(),1f)
     }
-    private fun button(title:String,primary:Boolean=false,action:()->Unit)=label(title,15,if(primary)dark else ink,true).apply{
-        gravity=Gravity.CENTER; background=round(if(primary)green else tile,15)
-        setPadding(dp(10),0,dp(10),0)
+    private fun press(color:Int,r:Int=15)=RippleDrawable(ColorStateList.valueOf(Color.argb(60,255,255,255)),round(color,r),null)
+    private fun button(title:String,primary:Boolean=false,action:()->Unit)=Button(this,null,0).apply{
+        text=title;textSize=15f;setTextColor(if(primary)dark else ink)
+        typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+        gravity=Gravity.CENTER; background=press(if(primary)green else tile)
+        setPadding(dp(10),0,dp(10),0);isFocusable=true
         setOnClickListener{action()}
     }
-    private fun card(title:String,sub:String,active:Boolean=false,action:()->Unit):LinearLayout{
-        val box=row().apply{background=round(if(active)line else tile);setPadding(dp(16),dp(13),dp(16),dp(13))}
+    private fun more(title:String,open:(View)->Unit)=button("⋮"){}.apply{
+        textSize=20f;background=press(Color.TRANSPARENT);minWidth=dp(48)
+        contentDescription="Действия · $title";setOnClickListener{open(it)}
+    }
+    private fun twoLines(title:String,sub:String)=SpannableString(title+"\n"+sub).apply{
+        setSpan(ForegroundColorSpan(muted),title.length,length,0)
+        setSpan(RelativeSizeSpan(0.84f),title.length,length,0)
+    }
+    private fun check(title:String,sub:String,on:Boolean,menu:(View)->Unit,change:(Boolean)->Unit):View{
+        val box=row().apply{background=round(tile,15);setPadding(dp(10),dp(6),dp(4),dp(6))}
+        box.put(CheckBox(this).apply{
+            text=twoLines(title,sub);textSize=16f;setTextColor(ink);minHeight=dp(52);setPadding(dp(8),0,0,0)
+            isChecked=on;setOnCheckedChangeListener{_,yes->change(yes)}
+        },weight=1f)
+        box.put(more(title,menu),48)
+        return box
+    }
+    private fun card(title:String,sub:String,active:Boolean=false,menu:((View)->Unit)?=null,action:()->Unit):LinearLayout{
+        val box=row().apply{background=press(if(active)line else tile,16);setPadding(dp(16),dp(12),dp(if(menu==null)16 else 4),dp(12))}
         val copy=column()
         copy.put(label(title,17,if(active)green else ink,true))
-        copy.put(label(sub,13,muted),gap=3)
+        if(sub.isNotEmpty())copy.put(label(sub,13,muted),gap=3)
         box.put(copy,weight=1f)
-        box.put(label(if(active)"✓" else "›",24,if(active)green else muted),gap=8)
+        if(menu==null)box.put(label("›",24,muted),gap=8) else box.put(more(title,menu),48)
         box.setOnClickListener{action()}
         return box
     }
@@ -145,26 +178,31 @@ class MainActivity:ComponentActivity(){
         val header=row().apply{setPadding(dp(17),0,dp(18),0)}
         header.put(ImageView(this).apply{setImageResource(R.drawable.trail);adjustViewBounds=true},36)
         header.put(label("TrailBridge",20,ink,true),gap=8,weight=1f)
-        watch=label("GARMIN",12,green,true).apply{
-            background=round(tile,20);setPadding(dp(13),0,dp(13),0)
+        watch=label("",13,green,true).apply{
+            background=press(tile,20);setPadding(dp(13),0,dp(13),0)
+            maxLines=1;maxWidth=dp(170);ellipsize=TextUtils.TruncateAt.END
             setOnClickListener{bridge.refresh();announce(bridge.state)}
         }
-        header.put(watch,34)
+        header.put(watch,40)
         root.put(header,64)
         body=column().apply{setPadding(dp(20),dp(8),dp(20),dp(24))}
         scroll=ScrollView(this).apply{addView(body);isVerticalScrollBarEnabled=false}
         root.put(scroll,0,weight=1f)
+        action=column().apply{setPadding(dp(20),dp(10),dp(20),dp(10));setBackgroundColor(Color.rgb(17,37,34))}
+        root.put(action)
         nav=row().apply{setPadding(dp(14),dp(8),dp(14),dp(10));setBackgroundColor(Color.rgb(17,37,34))}
         root.put(nav,72)
         setContentView(root)
         bridge=Bridge(this){
             root.keepScreenOn=bridge.busy
-            watch.text=if(bridge.devices.isEmpty())"○  GARMIN" else "●  GARMIN"
-            if(shown)render()
+            watch.text=bridge.devices.firstOrNull()?.let{"●  "+it.friendlyName} ?: "○  Нет часов"
+            if(shown){if(bridge.busy && syncText!=null)tick() else render()}
         }
+        val back=onBackPressedDispatcher.addCallback(this,false){setPage(0)}
+        leave={back.isEnabled=it}
         val prefs=lib.prefs
         progress=prefs.getString("lastDownload","").orEmpty().takeIf{it.startsWith("Ошибка")}.orEmpty()
-        options=MapOptions(prefs.getInt("corridor",1000),prefs.getInt("detail",2),
+        options=MapOptions(prefs.getInt("corridor",1000),prefs.getInt("detail",1),
             prefs.getStringSet("layers",null)?.map{it.toInt()}?.toSet() ?: MapOptions().layers,prefs.getBoolean("along",true))
         currentMap=lib.all(lib.maps).firstOrNull{it.name==prefs.getString("map",null)}
         val selected=lib.all(lib.routes).firstOrNull{it.name==prefs.getString("route",null)}
@@ -175,7 +213,6 @@ class MainActivity:ComponentActivity(){
         bridge.init()
         currentMap?.let{loadOverview(it)}
         if(selected!=null)loadTrack(selected,false)
-        else if(savedInstanceState==null && lib.all(lib.maps).isNotEmpty())setPage(2)
     }
     override fun onSaveInstanceState(outState:Bundle){outState.putInt("page",page);super.onSaveInstanceState(outState)}
     override fun onStart(){super.onStart();shown=true;render();poll.run()}
@@ -186,7 +223,7 @@ class MainActivity:ComponentActivity(){
             if(!shown)return
             if(lib.downloading>=0){
                 val old=progress
-                progress=runCatching{lib.progress{if(currentMap==null && currentTrack==null && browser==null)setPage(2)}}.getOrElse{it.message?:"Ошибка чтения карты"}
+                progress=runCatching{lib.progress{if(!task && browser==null)opened(it)}}.getOrElse{it.message?:"Ошибка чтения карты"}
                 if(old!=progress) {
                     if(lib.downloading<0)lib.prefs.edit().putString("lastDownload",progress).apply()
                     if(lib.downloading<0 && !task)announce(progress)
@@ -228,22 +265,32 @@ class MainActivity:ComponentActivity(){
             }
             t to matching
         }){(t,matching)->
-            currentMap=matching;currentTrack=f;track=t;preview=null;matching?.let{loadOverview(it)}
-            if(fit)area=BundleCodec.around(t)
-            save();if(fit)setPage(0)
-            if(fit && matching!=null && saved.all(matching).none{it.covers(f,t)}){
-                AlertDialog.Builder(this).setTitle("Сохранить участок для часов?")
-                    .setMessage("GPX уже на телефоне. Детали возьмём из скачанной карты «"+lib.label(matching)+"». Скачивать карту ещё раз не нужно.")
-                    .setNegativeButton("Позже",null).setPositiveButton("Добавить"){_,_->
-                        val r=BundleCodec.around(t)
-                        saved.save(matching,SavedArea(r,lib.label(f),f.name))
-                        pickCenter(matching,r)
+            if(matching==null){
+                useMap(null);currentTrack=f;track=t
+                if(fit)area=BundleCodec.around(t)
+                save();if(fit)setPage(0)
+                return@job
+            }
+            useMap(matching);pick(matching,f.name,true)
+            if(!fit)return@job
+            setPage(0)
+            if(saved.all(matching).none{it.covers(f,t)}){
+                AlertDialog.Builder(this).setTitle("Добавить карту вокруг маршрута?")
+                    .setMessage("Маршрут отмечен для часов. Участок покажет тропы и развилки рядом с ним. Данные возьмём из карты «"+lib.label(matching)+"».")
+                    .setNegativeButton("Только маршрут",null).setPositiveButton("Добавить"){_,_->
+                        val near=SavedArea(BundleCodec.around(t),lib.label(f),f.name)
+                        saved.save(matching,near);pick(matching,near.syncKey(),true);dropPack();render()
                     }.show()
             }
         }
     }
+    /** Новая карта. Маршрут, который ждал свою страну, привязываем сразу. */
+    private fun opened(file:File){
+        val waiting=currentTrack
+        if(waiting!=null)loadTrack(waiting) else if(currentMap==null){useMap(file);setPage(0)}
+    }
     private fun importFile(uri:Uri,isMap:Boolean){
-        job("Импортируем файл…",{lib.import(uri,isMap)}){if(isMap){setPage(2);pickCenter(it)} else loadTrack(it)}
+        job("Импортируем файл…",{lib.import(uri,isMap)}){if(!isMap)loadTrack(it) else if(currentTrack!=null)opened(it) else{useMap(it);setPage(0)}}
     }
     private fun browse(isMap:Boolean){
         lib.prefs.edit().putBoolean("importMap",isMap).apply()
@@ -253,36 +300,35 @@ class MainActivity:ComponentActivity(){
     private fun prepare(){
         if(task || bridge.busy)return
         bridge.clearTransferResult()
-        val file=currentMap;val t=track;val settings=options
-        if(file!=null){
-            pickCenter(file,area,true)
-            return
-        }
+        val t=track;val settings=options
         val f=currentTrack ?: return
         if(t==null)return
         val region=area
-        preview=null;atlasSummary="";note="";save()
+        preview=null;note="";save()
         prepared=listOf(Entry(f.name,"GPX · "+lib.label(f)))
         job("Готовим GPX…",{BundleCodec.prepare(region,emptyList(),t,settings)}){preview=it}
     }
     private fun render(){
+        leave(page!=0)
+        foot()
         body.removeAllViews();nav.removeAllViews()
-        listOf("Обзор","Маршруты","Карты").forEachIndexed{i,title->
-            val item=label(title,14,if(i==page)green else muted,true).apply{
-                gravity=Gravity.CENTER
-                if(i==page)background=round(line,16)
-                setOnClickListener{setPage(i)}
+        listOf("На часы","Маршруты","Карты").forEachIndexed{i,title->
+            val item=button(title){setPage(i)}.apply{
+                setTextColor(if(i==page)green else muted)
+                background=press(if(i==page)line else Color.TRANSPARENT,16);isSelected=i==page
             }
             nav.put(item,48,weight=1f)
         }
         if(transferring){
-            body.put(label(note,19,green,true),gap=24)
             body.put(label("Не закрывайте приложение до завершения.",15,muted),gap=12)
             return
         }
-        syncPanel()
         if(page==0)home() else if(page==1)routes() else maps()
-        if(note.isNotBlank() && (page!=0 || task))body.put(label(note,14,if(task)green else orange),gap=12)
+    }
+    // Сообщения и ход загрузки. Стоят сразу под заголовком, чтобы их не пришлось искать.
+    private fun notices(){
+        if(page==0)syncPanel()
+        if(note.isNotBlank() && !task)body.put(label(note,14,orange),gap=12)
         if(lib.downloading<0 && progress.isNotBlank()){
             body.put(label(progress,14,if(progress.startsWith("Ошибка"))orange else green),gap=10)
             if(progress.startsWith("Ошибка"))body.put(button("Повторить загрузку"){
@@ -291,190 +337,323 @@ class MainActivity:ComponentActivity(){
         }
         if(lib.downloading>=0){
             body.put(label(progress.ifBlank{"Загрузка карты…"},14,green),gap=12)
+            val percent=Regex("(\\d+)%$").find(progress)?.groupValues?.get(1)?.toInt()
+            body.put(ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=percent==null;this.progress=percent ?: 0},gap=6)
             body.put(button("Отменить загрузку"){lib.cancel();progress="";render()},46,8)
         }
     }
 
+    // Экран подготовки. Три шага на одной странице, действие всегда внизу.
     private fun home(){
-        val p=preview
         val f=currentMap
-        val route=currentTrack
-        val title=route?.let{lib.label(it)} ?: f?.let{lib.label(it)} ?: "Мои карты"
-        body.put(label(title,30,ink,true).apply{maxLines=2})
-        val details=if(p!=null && atlasSummary.isNotEmpty())atlasSummary else if(p==null && f==null && route==null)"Выберите страну для офлайн-карты"
-            else if(route==null) "Участок для часов  ·  радиус %.1f км".format(area.km)
-            else listOfNotNull(f?.let{lib.label(it)} ?: "Только GPX",track?.let{"%.1f км".format(it.km)}).joinToString("  ·  ")
-        body.put(label(details,15,muted),gap=3)
-        if(!task && note.isNotBlank())body.put(label(note,14,orange),gap=8)
+        if(f==null){if(currentTrack!=null)trackOnly() else welcome();return}
+        loadOverview(f)
+        val p=preview
+        body.put(label(if(p==null)"Карта для часов" else "Готово к отправке",28,ink,true))
+        if(bridge.devices.isEmpty())body.put(label(bridge.state,14,muted).apply{setOnClickListener{bridge.refresh()}},gap=3)
         val overview=baseMap.takeIf{baseFile==f}
-        if(p!=null || route!=null || overview!=null){
+        notices()
+        if(p!=null || overview!=null){
             val map=Preview(this)
-            if(p==null && f!=null && overview!=null){
-                map.region=overview.first
-                map.lines=overview.second+track?.segments.orEmpty().map{Road(5,it)}
-                map.caption=if(route==null)"Обзор страны" else "Страна и GPX"
+            if(p==null){
+                map.region=overview!!.first
+                map.lines=overview.second+routesHere.filter{it.file.name in picks(f)}.flatMap{r->r.track.segments.map{Road(5,it)}}
+                map.caption="Обзор страны"
             }else{
-                map.region=p?.region ?: area
-                map.names=p?.names.orEmpty();map.ground=p?.ground.orEmpty();map.paper=p?.packets?.firstOrNull()?.startsWith("T4")==true
-                map.lines=p?.lines?.sortedBy{it.kind==5} ?: track?.segments.orEmpty().map{Road(5,it)}
-                map.caption=if(p==null)"Линия GPX" else if(p.region.km>20)"Обзор страны" else "Для часов  ·  %.1f км".format(p.region.km)
+                map.region=if(p.region.km<=20)p.region else p.region.copy(km=127.0)
+                map.names=p.names;map.ground=p.ground;map.paper=true
+                map.lines=p.lines.sortedBy{it.kind==5}
+                map.caption="Так будет на часах"
             }
-            if(f!=null)map.setOnClickListener{pickCenter(f,if(p==null && route==null)null else area)}
-            body.put(map,242,16)
+            map.contentDescription=map.caption
+            map.setOnClickListener{pickCenter(f)}
+            body.put(map,220,14)
+            if(p!=null && p.omitted>0)body.put(label("Часть мелких деталей не вошла в память часов. Уменьшите участок или отключите лишние слои.",13,orange),gap=8)
         }
-        if(f!=null){
-            body.put(button("Смотреть карту и GPX",p==null){pickCenter(f,if(p==null && route==null)null else area)},52,12)
-        }
-        if(f==null && route==null){
-            val maps=lib.all(lib.maps)
-            if(maps.isEmpty())body.put(button("Скачать карту страны",true){catalogue()},54,16)
-            else body.put(button("Открыть скачанные карты · "+maps.size,true){setPage(2)},54,16)
-            body.put(button("Открыть GPX"){browse(false)},52,10)
-            section("КАТАЛОГ")
-            body.put(card("Каталог карт","Выберите страну или откройте файл .map"){setPage(2)},gap=8)
-        } else {
-            if(p==null && !task && route!=null)body.put(button("Подготовить для часов",f==null){prepare()},50,10)
-            if(p==null || atlasSummary.isEmpty())body.put(button("Центр и радиус для часов"){coordinates()},46,9)
-            if(f!=null && (p==null || atlasSummary.isEmpty())){
-                body.put(button("Слои и детализация  ·  "+if(track!=null && options.along)"±${options.corridor} м" else "Вся область"){if(!task&&!bridge.busy)settings()},46,9)
-            }else if(f==null)body.put(label("Без карты на часах будет только линия GPX. Выберите страну в разделе «Карты».",14,orange),gap=8)
-            if(p!=null){
-                body.put(label("Часы сверят части карты. Передадим только изменения. Список заменит предыдущий состав часов.",13,muted),gap=8)
-                val kb=p.packets.sumOf{it.length}/1024.0
-                val count=p.packets.size
-                val partWord=when{count%100 in 11..14->"частей";count%10==1->"часть";count%10 in 2..4->"части";else->"частей"}
-                body.put(label("%.1f КБ  ·  %d $partWord".format(kb,count)+
-                    (if(p.omitted>0)"  ·  детали сокращены" else ""),13,muted),gap=12)
-                val size=area.km*2
-                body.put(label((if(atlasSummary.isBlank())"Рамка %.1f × %.1f км  ·  ".format(size,size) else "")+"Размер указан для полного набора",13,muted),gap=3)
-                if(p.omitted>0)body.put(label("Детализация адаптирована к памяти часов. Пропущено объектов или фрагментов: ${p.omitted}.",13,muted),gap=4)
-                if(!bridge.busy && bridge.pending==null)body.put(button(if(bridge.confirmed?.frames==p.packets)"Сверить с часами" else "Отправить на часы",true){
-                    if(f!=null)send(p)
-                    else AlertDialog.Builder(this).setTitle("Отправить только GPX?").setMessage("Троп и развилок не будет. Сначала можно скачать карту страны.")
-                        .setNegativeButton("Карты"){_,_->setPage(2)}.setPositiveButton("Только GPX"){_,_->send(p)}.show()
-                },54,10)
-            }
 
-            if(route!=null)body.put(button("Убрать GPX с предпросмотра"){
-                if(!task&&!bridge.busy){currentTrack=null;track=null;preview=null;save();render()}
-            },46,10)
+        section("1 · СТРАНА")
+        body.put(card(lib.label(f),"Обзор всей страны входит всегда"){chooseMap()},gap=8)
+
+        section("2 · МЕСТА И МАРШРУТЫ")
+        val areas=saved.all(f)
+        val keys=picks(f)
+        for(a in areas)body.put(check(a.title(),"Участок · %.1f км · ".format(a.region.km)+status(a.syncKey()),a.syncKey() in keys,
+            {areaMenu(it,f,a)}){pick(f,a.syncKey(),it)},gap=8)
+        for(r in routesHere)body.put(check(lib.label(r.file),"Маршрут · %.1f км · ".format(r.track.km)+status(r.file.name),r.file.name in keys,
+            {routeMenu(it,r.file)}){pick(f,r.file.name,it)},gap=8)
+        if(scanning)body.put(label("Ищем маршруты на этой карте…",13,muted),gap=8)
+        else if(areas.isEmpty())body.put(label("Добавьте участок, чтобы видеть на часах тропы и улицы. Без него останется обзор страны.",14,muted),gap=8)
+        val add=row()
+        add.put(button("＋ Участок"){pickCenter(f)},50,weight=1f)
+        add.put(button("＋ Маршрут GPX"){browse(false)},50,8,1f)
+        body.put(add,gap=8)
+
+        section("3 · ПОДРОБНОСТЬ")
+        val group=RadioGroup(this).apply{background=round(tile,15);setPadding(dp(10),dp(6),dp(10),dp(6))}
+        listOf("Экономная" to "Главное. Самая короткая передача",
+            "Обычная" to "Для большинства прогулок",
+            "Подробная" to "Больше мелких троп и изгибов. Передача дольше").forEachIndexed{i,(name,about)->
+            group.addView(RadioButton(this).apply{id=i+1;text=twoLines(name,about);setTextColor(ink);minHeight=dp(54)},RadioGroup.LayoutParams(-1,-2))
         }
-        if(!bridge.busy && bridge.result!=bridge.state)body.put(label(bridge.state,14,muted).apply{setOnClickListener{bridge.refresh()}},gap=14)
+        group.check(options.detail+1)
+        group.setOnCheckedChangeListener{_,id->
+            options=options.copy(detail=id-1)
+            lib.prefs.edit().putInt("detail",options.detail).apply()
+            changed()
+        }
+        body.put(group,gap=8)
+        body.put(button("Слои карты · "+options.layers.size){settings()},48,8)
+    }
+    private fun welcome(){
+        body.put(label("Карта для часов",28,ink,true))
+        body.put(label("Скачайте страну, отметьте места и маршруты, отправьте на часы. В походе телефон и интернет не нужны.",15,muted),gap=6)
+        notices()
+        val maps=lib.all(lib.maps)
+        if(maps.isEmpty())body.put(button("Скачать карту страны",true){catalogue()},54,18)
+        else{
+            section("ВЫБЕРИТЕ СТРАНУ")
+            for(f in maps)body.put(card(lib.label(f),"%.1f МБ".format(f.length()/1048576.0)){useMap(f);render()},gap=8)
+        }
+        body.put(button("Открыть файл .map"){browse(true)},50,10)
+        body.put(button("Открыть маршрут GPX"){browse(false)},50,10)
+    }
+    /** Маршрут, для которого нет скачанной страны. На часы уйдёт одна линия. */
+    private fun trackOnly(){
+        val route=currentTrack ?: return
+        body.put(label(lib.label(route),28,ink,true).apply{maxLines=2})
+        track?.let{body.put(label("Маршрут · %.1f км".format(it.km),15,muted),gap=3)}
+        notices()
+        val map=Preview(this)
+        map.region=preview?.region ?: area
+        map.lines=preview?.lines ?: track?.segments.orEmpty().map{Road(5,it)}
+        map.caption="Линия GPX"
+        body.put(map,220,14)
+        body.put(label("Для этого места нет карты. Скачайте страну, чтобы видеть тропы и развилки вокруг маршрута.",15,orange),gap=14)
+        body.put(button("Скачать карту страны",true){catalogue()},54,12)
+        body.put(button("Открыть файл .map"){browse(true)},50,8)
+        body.put(button("Центр и радиус линии"){coordinates()},50,8)
+        body.put(button("Убрать маршрут с экрана"){if(!task&&!bridge.busy){currentTrack=null;track=null;dropPack();save();render()}},50,8)
+    }
+    private fun chooseMap(){
+        val files=lib.all(lib.maps)
+        AlertDialog.Builder(this).setTitle("Страна")
+            .setSingleChoiceItems(files.map{lib.label(it)}.toTypedArray(),files.indexOf(currentMap)){d,i->
+                d.dismiss();useMap(files[i]);setPage(0)
+            }
+            .setNeutralButton("Скачать другую"){_,_->catalogue()}
+            .setNegativeButton("Закрыть",null).show()
+    }
+
+    // Нижняя панель: ход операции либо следующий шаг.
+    private fun foot(){
+        action.removeAllViews();syncText=null;syncBar=null
+        fun bar()=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{isIndeterminate=true}
+        val f=currentMap
+        val p=preview
+        when{
+            task || (queued && page==0)->{
+                action.put(label(if(task)note else "Ищем маршруты на карте…",15,green,true));action.put(bar(),gap=6)
+            }
+            bridge.busy->{
+                syncText=label("",15,green,true).also{action.put(it)}
+                syncBar=bar().also{action.put(it,gap=6)}
+                action.put(label("Не закрывайте TrailBridge на телефоне и часах",13,muted),gap=4)
+                action.put(button("Прервать"){bridge.cancel()},48,8)
+                tick()
+            }
+            page!=0 || (f==null && currentTrack==null)->{}
+            p==null->{
+                if(f==null)action.put(button("Подготовить только линию"){prepare()},52)
+                else{
+                    val keys=picks(f)
+                    val n=saved.all(f).count{it.syncKey() in keys};val m=routesHere.count{it.file.name in keys}
+                    action.put(label("Обзор страны  ·  участков: $n  ·  маршрутов: $m",13,muted))
+                    action.put(button("Собрать карту",true){build()},52,8)
+                }
+            }
+            else->{
+                action.put(label(volume(p),13,muted))
+                if(bridge.pending!=null)action.put(label("Сначала продолжите или отмените прошлую передачу",14,orange),gap=6)
+                else action.put(button(if(bridge.confirmed?.frames==p.packets)"Сверить с часами" else "Отправить на часы",true){
+                    if(f!=null)send(p)
+                    else AlertDialog.Builder(this).setTitle("Отправить только линию?").setMessage("Троп и развилок на часах не будет. Можно сначала скачать карту страны.")
+                        .setNegativeButton("Назад",null).setPositiveButton("Отправить"){_,_->send(p)}.show()
+                },52,8)
+            }
+        }
+        action.visibility=if(action.childCount==0)View.GONE else View.VISIBLE
+    }
+    private fun tick(){
+        syncText?.text=bridge.state
+        syncBar?.apply{
+            isIndeterminate=bridge.total==0
+            if(bridge.total>0){max=bridge.total;setProgress(bridge.done,true)}
+        }
+    }
+    private fun volume(p:ParcelMap):String{
+        val known=bridge.confirmed?.frames.orEmpty().mapTo(HashSet()){stamp(it)}
+        val fresh=p.packets.filter{stamp(it) !in known}
+        val size="%.0f КБ".format(p.packets.sumOf{it.length}/1024.0)
+        val time=bridge.minutes(fresh.size)?.let{"  ·  около $it мин"}.orEmpty()
+        return when{
+            fresh.isEmpty()->"$size  ·  всё уже передано"
+            fresh.size==p.packets.size->"$size  ·  частей: ${fresh.size}$time"
+            else->"$size  ·  передать частей: ${fresh.size} из ${p.packets.size}$time"
+        }
+    }
+
+    /** Отмеченное для страны. До первого выбора берём состав часов, иначе сохранённые участки. */
+    private fun picks(file:File):Set<String> = lib.prefs.getStringSet("chosen/"+file.name,null)
+        ?: bridge.confirmed?.takeIf{it.has(file.name)}?.items?.map{it.key}?.filter{it!=file.name}?.toSet()
+        ?: saved.all(file).take(12).map{it.syncKey()}.toSet()
+    private fun pick(file:File,key:String,on:Boolean){
+        val next=if(on)picks(file)+key else picks(file)-key
+        lib.prefs.edit().putStringSet("chosen/"+file.name,next).apply()
+        if(file==currentMap)changed()
+    }
+    private fun dropPack(){preview=null;prepared=emptyList();bridge.clearTransferResult()}
+    private fun changed(){
+        val ready=preview!=null
+        dropPack()
+        if(ready)render() else foot()
+    }
+    private fun useMap(file:File?){
+        if(file!=currentMap){currentMap=file;dropPack()}
+        if(file!=null){currentTrack=null;track=null;loadOverview(file)}
+        save()
+    }
+    private fun build(){
+        val file=currentMap ?: return
+        if(scanning){queued=true;foot();return}
+        val keys=picks(file)
+        val items=saved.all(file).filter{it.syncKey() in keys}
+        val chosen=routesHere.filter{it.file.name in keys}
+        if(items.size>12 || chosen.size>12){announce("Оставьте до 12 участков и 12 маршрутов");return}
+        val tracks=chosen.map{it.track.copy(name=lib.label(it.file))}
+        val linked=routesHere.associate{it.file.name to it.track}
+        val setup=options
+        job("Собираем карту для часов…",{WatchAtlas.build(file,lib.label(file),items,tracks,setup,linked)}){pack->
+            prepared=listOf(Entry(file.name,"Карта · "+lib.label(file)))+
+                items.map{Entry(it.syncKey(),"Участок · "+it.title())}+
+                chosen.map{Entry(it.file.name,"GPX · "+lib.label(it.file))}
+            bridge.clearTransferResult()
+            preview=pack;setPage(0)
+        }
     }
     private fun settings(){
-        val panel=column().apply{setPadding(dp(20),0,dp(20),dp(10))}
-        fun choose(caption:String,values:List<String>,selected:Int):Spinner{
-            panel.put(label(caption,14,muted),gap=10)
-            return Spinner(this).apply{
-                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,values)
-                setSelection(selected);panel.put(this,46)
-            }
-        }
-        val along=if(track!=null)choose("Охват",listOf("Вдоль GPX","Вся область"),if(options.along)0 else 1) else null
+        val panel=column().apply{setPadding(dp(20),dp(6),dp(20),dp(10))}
+        val f=currentMap
+        val linked=f!=null && saved.all(f).any{it.route!=null}
         val widths=listOf(250,500,1000,2000)
-        val width=if(track!=null)choose("От трека в каждую сторону",widths.map{"$it м"},widths.indexOf(options.corridor)) else null
-        val detail=choose("Детализация",listOf("Экономичная","Стандартная","Максимальная"),options.detail)
-        val labels=mapOf(4 to "Тропы",6 to "Лесные дороги",2 to "Основные дороги",3 to "Улицы",1 to "Реки и вода",7 to "Здания",8 to "Источники воды",9 to "Туристические объекты")
+        var spinner:Spinner?=null
+        if(linked){
+            panel.put(label("Участки, связанные с маршрутом",14,muted),gap=8)
+            spinner=Spinner(this).apply{
+                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Весь участок")+widths.map{"До $it м от маршрута"})
+                setSelection(if(options.along)widths.indexOf(options.corridor)+1 else 0)
+            }
+            panel.put(spinner,48)
+        }
+        val labels=mapOf(4 to "Тропы",6 to "Лесные дороги",2 to "Основные дороги",3 to "Улицы",1 to "Реки и вода",7 to "Здания · занимают много памяти",8 to "Источники воды",9 to "Туристические объекты")
         val selected=options.layers.toMutableSet()
         for((id,title) in labels)panel.put(CheckBox(this).apply{
             text=title;isChecked=id in selected
             setOnCheckedChangeListener{_,yes->if(yes)selected.add(id) else selected.remove(id)}
-        },44)
-        AlertDialog.Builder(this).setTitle("Карта на часах").setView(ScrollView(this).apply{addView(panel)})
-            .setNegativeButton("Отмена",null).setPositiveButton("Подготовить"){_,_->
+        },48)
+        AlertDialog.Builder(this).setTitle("Слои карты").setView(ScrollView(this).apply{addView(panel)})
+            .setNegativeButton("Отмена",null).setPositiveButton("Сохранить"){_,_->
                 if(selected.isEmpty()){announce("Выберите хотя бы один слой");return@setPositiveButton}
-                options=MapOptions(width?.let{widths[it.selectedItemPosition]} ?: options.corridor,detail.selectedItemPosition,selected,along?.let{it.selectedItemPosition==0} ?: options.along)
-                lib.prefs.edit().putInt("corridor",options.corridor).putInt("detail",options.detail)
+                val at=spinner?.selectedItemPosition
+                options=options.copy(corridor=if(at!=null && at>0)widths[at-1] else options.corridor,layers=selected,along=if(at==null)options.along else at>0)
+                lib.prefs.edit().putInt("corridor",options.corridor)
                     .putStringSet("layers",selected.map{it.toString()}.toSet()).putBoolean("along",options.along).apply()
-                if(options.along) track?.let{area=BundleCodec.around(it)}
-                prepare()
-            }.show()
-    }
-    private var browser:android.app.Dialog?=null
-    private val saved by lazy{SavedAreas(lib)}
-    private var atlasSummary=""
-    private var baseFile:File?=null
-    private var baseMap:Pair<Region,List<Road>>?=null
-    private fun loadOverview(file:File){
-        if(baseFile==file)return
-        baseFile=file;baseMap=null
-        worker.execute{
-            val outline=runCatching{Atlas.outline(file)}.getOrNull()
-            ui.post{if(!isDestroyed && baseFile==file){baseMap=outline;if(page==0)render()}}
-        }
-    }
-    private fun editArea(file:File,item:SavedArea,routes:List<MapRoute>,done:()->Unit){
-        val panel=column().apply{setPadding(dp(18),0,dp(18),dp(10))}
-        val field=EditText(this).apply{hint="Название участка";setText(item.name);isSingleLine=true}
-        panel.put(field)
-        panel.put(label("Привязать к маршруту",14,muted),gap=8)
-        val route=Spinner(this).apply{
-            adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Без привязки")+routes.map{lib.label(it.file)})
-            setSelection(routes.indexOfFirst{it.file.name==item.route}+1)
-        }
-        panel.put(route,48)
-        AlertDialog.Builder(this).setTitle("Название участка").setView(panel).setNegativeButton("Отмена",null)
-            .setPositiveButton("Сохранить"){_,_->
-                saved.save(file,item.copy(name=field.text.toString().trim().take(48),route=routes.getOrNull(route.selectedItemPosition-1)?.file?.name))
-                done()
+                dropPack();render()
             }.show()
     }
 
-    private fun selectAtlas(file:File,routes:List<MapRoute>,center:Region,dialog:android.app.Dialog,chosenArea:Region?=null){
-        val areas=saved.all(file)
-        val names=listOf("Текущая рамка · %.1f км".format(center.km))+
-            areas.map{"▣  "+it.title()+" · %.1f км".format(it.region.km)+" · "+status(it.syncKey())}+
-            routes.map{"GPX  "+lib.label(it.file)+" · "+status(it.file.name)}
-        val old=bridge.confirmed?.takeIf{it.has(file.name)}
-        val active=routes.find{it.file==currentTrack}
-        val covered=active?.let{r->areas.firstOrNull{it.covers(r.file,r.track)}}
-        val selected=BooleanArray(names.size){i->when{
-            i==0->active==null && areas.isEmpty() && old==null
-            i<=areas.size->areas[i-1].region==chosenArea || areas[i-1]==covered || old?.has(areas[i-1].syncKey())==true || (active==null && areas[i-1].region==center)
-            else->routes[i-areas.size-1].let{it==active || old?.has(it.file.name)==true}
-        }}
-        AlertDialog.Builder(this).setTitle("На часы · "+lib.label(file))
-            .setMultiChoiceItems(names.toTypedArray(),selected){_,i,b->selected[i]=b}
-            .setNegativeButton("Отмена",null)
-            .setPositiveButton("Подготовить"){_,_->
-                val items=(listOf(SavedArea(center,"Выбранная область"))+areas).filterIndexed{i,_->selected[i]}.distinctBy{it.region}
-                val chosen=routes.filterIndexed{i,_->selected[areas.size+1+i]}
-                val tracks=chosen.map{it.track.copy(name=lib.label(it.file))}
-                val settings=options
-                if(items.size>12 || tracks.size>12){announce("Оставьте до 12 участков и 12 GPX");return@setPositiveButton}
-                dialog.dismiss()
-                job("Собираем обзор страны, участки и GPX…",{
-                    WatchAtlas.build(file,lib.label(file),items,tracks,settings,routes.associate{it.file.name to it.track})
-                }){pack->
-                    if(selected[0] && areas.none{it.region==center})saved.save(file,items.first())
-                    prepared=listOf(Entry(file.name,"Карта · "+lib.label(file)))+
-                        items.map{Entry(it.syncKey(),"Участок · "+it.title())}+
-                        chosen.map{Entry(it.file.name,"GPX · "+lib.label(it.file))}
-                    bridge.clearTransferResult()
-                    currentMap=file;currentTrack=null;track=null;preview=pack
-                    area=if(pack.region.km<=20)pack.region else pack.region.copy(km=3.0)
-                    atlasSummary="Обзор страны  ·  участков ${items.size}  ·  GPX ${tracks.size}"
-                    save();setPage(0)
-                }
+    private var browser:android.app.Dialog?=null
+    private val saved by lazy{SavedAreas(lib)}
+    private var baseFile:File?=null
+    private var baseMap:Pair<Region,List<Road>>?=null
+    private var routesHere=emptyList<MapRoute>()
+    private var scanned=""
+    private var scanning=false
+    private var queued=false
+    private fun routesOn(file:File):List<MapRoute>{
+        val bounds=Atlas.bounds(file)
+        return lib.all(lib.routes).mapNotNull{f->
+            runCatching{lib.readTrack(f)}.getOrNull()?.takeIf{it.onMap(bounds)}?.let{MapRoute(f,it)}
+        }
+    }
+    private fun loadOverview(file:File){
+        val key=file.name+lib.all(lib.routes).joinToString{it.name}
+        if(scanned==key)return
+        scanned=key;scanning=true;queued=false
+        if(baseFile!=file){baseFile=file;baseMap=null;routesHere=emptyList()}
+        val known=baseMap
+        worker.execute{
+            val outline=known ?: runCatching{Atlas.outline(file)}.getOrNull()
+            val found=runCatching{routesOn(file)}.getOrDefault(emptyList())
+            ui.post{if(!isDestroyed && scanned==key){baseMap=outline;routesHere=found;scanning=false;if(page==0)render();if(queued){queued=false;build()}}}
+        }
+    }
+    private fun editArea(file:File,item:SavedArea,suggested:String="",done:(SavedArea)->Unit){
+        val routes=routesHere
+        val panel=column().apply{setPadding(dp(20),dp(6),dp(20),dp(10))}
+        val field=EditText(this).apply{hint="Например, Троодос";setText(item.name.ifBlank{suggested});isSingleLine=true;selectAll()}
+        panel.put(field)
+        var route:Spinner?=null
+        if(routes.isNotEmpty()){
+            panel.put(label("Связать с маршрутом",14,muted),gap=8)
+            route=Spinner(this).apply{
+                adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,listOf("Без связи")+routes.map{lib.label(it.file)})
+                setSelection(routes.indexOfFirst{it.file.name==item.route}+1)
+            }
+            panel.put(route,48)
+        }
+        AlertDialog.Builder(this).setTitle("Название участка").setView(panel).setNegativeButton("Отмена",null)
+            .setPositiveButton("Сохранить"){_,_->
+                val next=item.copy(name=field.text.toString().trim().take(48),route=route?.let{routes.getOrNull(it.selectedItemPosition-1)?.file?.name})
+                saved.save(file,next);done(next)
             }.show()
     }
-    private fun pickCenter(file:File,initial:Region?=null,choose:Boolean=false){
-        job("Открываем карту…",{
-            val bounds=Atlas.bounds(file)
-            lib.all(lib.routes).mapNotNull{f->
-                runCatching{lib.readTrack(f)}.getOrNull()?.takeIf{it.onMap(bounds)}?.let{MapRoute(f,it)}
-            }
-        }){routes->
-            loadOverview(file)
-            if(file!=currentMap){
-                currentMap=file;preview=null;atlasSummary="";currentTrack=null;track=null
-                val b=Atlas.bounds(file)
-                area=Region((b[0]+b[2])/2,(b[1]+b[3])/2,3.0);save()
-            }
+    private fun menu(anchor:View,vararg items:Pair<String,()->Unit>?){
+        val list=items.filterNotNull()
+        PopupMenu(this,anchor).apply{
+            list.forEachIndexed{i,item->getMenu().add(0,i,i,item.first)}
+            setOnMenuItemClickListener{list[it.itemId].second();true}
+        }.show()
+    }
+    private fun onWatch(key:String)=("Удалить с часов" to {removeWatch(key)}).takeIf{bridge.confirmed?.has(key)==true}
+    private fun areaMenu(anchor:View,file:File,item:SavedArea)=menu(anchor,
+        "Показать на карте" to {pickCenter(file,item.region)},
+        "Изменить название" to {editArea(file,item){dropPack();render()}},
+        onWatch(item.syncKey()),
+        "Удалить с телефона" to {
+            AlertDialog.Builder(this).setTitle("Удалить участок с телефона?")
+                .setMessage("Сотрётся сохранённая рамка. Карта страны, маршруты и данные на часах останутся.")
+                .setNegativeButton("Отмена",null).setPositiveButton("Удалить"){_,_->
+                    pick(file,item.syncKey(),false);saved.remove(file,item.region);dropPack();render()
+                }.show()
+        })
+    private fun routeMenu(anchor:View,file:File)=menu(anchor,
+        routesHere.find{it.file==file}?.let{r->"Показать на карте" to {currentMap?.let{pickCenter(it,BundleCodec.around(r.track))};Unit}},
+        "Переименовать" to {
+            val field=EditText(this).apply{setText(lib.label(file));selectAll()}
+            AlertDialog.Builder(this).setTitle("Название маршрута").setView(column().apply{setPadding(dp(20),dp(6),dp(20),0);put(field)})
+                .setPositiveButton("Сохранить"){_,_->if(field.text.isNotBlank()){lib.rename(file,field.text.toString());dropPack();render()}}
+                .setNegativeButton("Отмена",null).show()
+        },
+        onWatch(file.name),
+        "Удалить с телефона" to {removeFile(file,false)})
+
+    private fun pickCenter(file:File,initial:Region?=null){
+        job("Открываем карту…",{routesOn(file)}){routes->
+            useMap(file)
             val map=runCatching{OfflineMap(this,file,routes)}.getOrElse{
                 announce(it.message?:"Не удалось открыть карту");return@job
             }
-            val dialog=android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar)
+            val dialog=android.app.Dialog(this,R.style.Trail)
             browser=dialog
             dialog.setOnDismissListener{map.close();if(browser===dialog)browser=null}
             val panel=column().apply{setBackgroundColor(dark)}
@@ -483,32 +662,41 @@ class MainActivity:ComponentActivity(){
                 v.setPadding(p.left+dp(12),p.top+dp(6),p.right+dp(12),p.bottom+dp(10));ins
             }
             val title=row()
-            title.put(button("‹ Назад"){dialog.dismiss()},46)
-            title.put(label(lib.label(file),21,ink,true).apply{maxLines=1},gap=12,weight=1f)
-            val walk=button("Пешком"){}
-            title.put(walk,46,4)
-            title.put(button("Вся карта"){map.fit()},46,4)
+            title.put(button("‹"){dialog.dismiss()}.apply{contentDescription="Назад";textSize=24f;minWidth=dp(48)},48)
+            title.put(label(lib.label(file),20,ink,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END},gap=12,weight=1f)
+            title.put(button("Вся карта"){map.fit()},48,4)
             panel.put(title)
             panel.put(map,0,8,1f)
             panel.put(label("© OpenStreetMap contributors  ·  ODbL  ·  Mapsforge",11,muted),gap=3)
-            val tools=row()
-            tools.put(button("−"){map.zoom(-1)},48,weight=1f)
-            tools.put(button("К области"){map.fit(map.selection().box())},48,6,2.4f)
-            tools.put(button("+"){map.zoom(1)},48,6,1f)
-            panel.put(tools,gap=6)
-            val caption=label("",15,green,true).apply{gravity=Gravity.CENTER}
+            val hint=label("Приблизьте нужное место и подберите размер квадрата. Он попадёт на часы подробно.",14,ink)
+            panel.put(hint,gap=6)
+            val size=row()
+            val caption=label("",15,green,true)
+            val slider=SeekBar(this).apply{max=100;contentDescription="Размер участка"}
+            // Логарифмическая шкала: 0,5–20 км.
             fun radius(km:Double){
                 map.radius=km
-                caption.text="Радиус %.1f км".format(map.radius)
+                caption.text="±%.1f км".format(map.radius)
             }
-            radius(initial?.km ?: 3.0)
-            val size=row()
-            size.put(button("−"){radius(map.radius/1.5);map.fit(map.selection().box())},46,weight=1f)
-            size.put(caption,46,6,2.4f)
-            size.put(button("+"){radius(map.radius*1.5);map.fit(map.selection().box())},46,6,1f)
+            fun show(r:Region){
+                radius(r.km);map.fit(r.box())
+                slider.progress=(ln(map.radius/0.5)/ln(40.0)*100).roundToInt()
+            }
+            slider.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(bar:SeekBar,v:Int,user:Boolean){if(user)radius(0.5*40.0.pow(v/100.0))}
+                override fun onStartTrackingTouch(bar:SeekBar){}
+                override fun onStopTrackingTouch(bar:SeekBar){map.fit(map.selection().box())}
+            })
+            size.put(label("Размер",14,muted))
+            size.put(slider,48,4,1f)
+            size.put(caption,gap=4)
+            // Масштаб меняется на самой карте, чтобы кнопки не путали с размером участка.
+            val zoom=column()
+            zoom.put(button("+"){map.zoom(1)}.apply{contentDescription="Приблизить";textSize=20f},48)
+            zoom.put(button("−"){map.zoom(-1)}.apply{contentDescription="Отдалить";textSize=20f},48,8)
+            map.addView(zoom,FrameLayout.LayoutParams(dp(48),-2,Gravity.END or Gravity.CENTER_VERTICAL).apply{marginEnd=dp(8)})
             panel.put(size,gap=6)
-            val hint=label("Двигайте карту под точкой. Квадрат — границы участка для часов. GPX показаны красным.",13,muted)
-            panel.put(hint,gap=5)
+            val walk=button("Пеший путь"){}
             walk.setOnClickListener {
                 val point=map.selection()
                 val start=map.startPoint
@@ -516,14 +704,14 @@ class MainActivity:ComponentActivity(){
                     AlertDialog.Builder(this).setTitle("Проложить пеший маршрут")
                         .setMessage("Центр карты станет стартом. Затем сдвиньте карту до финиша. Путь строится по данным .map, в которых могут отсутствовать ограничения прохода.")
                         .setNegativeButton("Отмена",null).setPositiveButton("Здесь старт"){_,_->
-                            map.startPoint=point;walk.text="Финиш"
-                            hint.text="Сдвиньте карту до цели и нажмите «Финиш». Красная линия пока показывает прямую."
+                            map.startPoint=point;walk.text="Финиш здесь"
+                            hint.text="Сдвиньте карту до цели и нажмите «Финиш здесь». Красная линия пока показывает прямую."
                         }.show()
                 }else{
                     AlertDialog.Builder(this).setTitle("Финиш в центре карты?")
                         .setMessage("Старт и финиш привяжутся к ближайшим вершинам дорог в пределах 150 м. Проверьте путь перед выходом.")
                         .setNegativeButton("Двигать",null).setNeutralButton("Сброс"){_,_->
-                            map.startPoint=null;walk.text="Пешком";hint.text="Квадрат — границы участка для часов."
+                            map.startPoint=null;walk.text="Пеший путь";hint.text="Найдите место и подберите размер квадрата."
                         }.setPositiveButton("Построить"){_,_->
                             walk.isEnabled=false;hint.text="Ищем пеший путь…"
                             worker.execute{
@@ -539,76 +727,52 @@ class MainActivity:ComponentActivity(){
                         }.show()
                 }
             }
-            val openRoute=button("Открыть GPX для отправки"){}
-            openRoute.visibility=View.GONE
+            val areas=saved.all(file)
+            map.showAreas(areas)
             val list=row()
-            var chosenArea:Region?=null
-            fun refreshList(){
-                list.removeAllViews()
-                val areas=saved.all(file)
-                map.showAreas(areas)
-                list.put(button("GPX · "+routes.size){
-                    if(routes.isEmpty()){announce("В границах карты нет сохранённых GPX");return@button}
-                    AlertDialog.Builder(this).setTitle("Маршруты · "+lib.label(file))
-                        .setItems(routes.map{lib.label(it.file)+"  ·  %.1f км".format(it.track.km)}.toTypedArray()){_,i->
-                            val route=routes[i]
-                            val region=BundleCodec.around(route.track)
-                            radius(region.km);map.fit(region.box())
-                            hint.text=lib.label(route.file)+"  ·  %.1f км".format(route.track.km)
-                            openRoute.visibility=View.VISIBLE
-                            openRoute.setOnClickListener {
-                                dialog.dismiss();currentMap=file;loadTrack(route.file)
-                            }
-                        }.show()
-                },46,weight=1f)
-                list.put(button("Участки · "+areas.size){
-                    if(areas.isEmpty()){announce("Сдвиньте карту и нажмите «Сохранить»");return@button}
-                    AlertDialog.Builder(this).setTitle("Участки · "+lib.label(file))
-                        .setItems(areas.map{it.title()+" · %.1f км".format(it.region.km)+(if(it.route!=null)" · GPX" else "")+" · сохранён · "+status(it.syncKey())}.toTypedArray()){_,i->
-                            val item=areas[i]
-                            val linked=routes.find{it.file.name==item.route}
-                            val menu=mutableListOf("Открыть на карте","Изменить название или GPX","Удалить участок с телефона")
-                            if(bridge.confirmed?.has(item.syncKey())==true)menu.add("Удалить с часов")
-                            if(linked!=null)menu.add("Открыть GPX · "+lib.label(linked.file))
-                            AlertDialog.Builder(this).setTitle(item.title()).setItems(menu.toTypedArray()){_,action->
-                                when(action){
-                                    0->{
-                                        openRoute.visibility=View.GONE
-                                        hint.text=item.title()+" · квадрат — границы участка"
-                                        chosenArea=item.region;radius(item.region.km);map.fit(item.region.box())
-                                    }
-                                    1->editArea(file,item,routes){refreshList();render()}
-                                    2->AlertDialog.Builder(this).setTitle("Удалить участок с телефона?")
-                                        .setMessage("Сотрётся сохранённая рамка. Карта страны, GPX и данные на часах останутся.")
-                                        .setNegativeButton("Отмена",null).setPositiveButton("Удалить"){_,_->
-                                            saved.remove(file,item.region);refreshList();render()
-                                        }.show()
-                                    else->if(menu[action]=="Удалить с часов"){dialog.dismiss();removeWatch(item.syncKey())}else linked?.let{radius(BundleCodec.around(it.track).km);map.fit(BundleCodec.around(it.track).box());hint.text=lib.label(it.file)}
-                                }
-                            }.show()
-                        }.show()
-                },46,5,1.35f)
-                list.put(button("Сохранить"){
-                    val selection=map.selection()
-                    editArea(file,SavedArea(selection,""),routes){chosenArea=selection;refreshList();render()}
-                },46,5,1.35f)
+            if(areas.isNotEmpty())list.put(button("Участки · "+areas.size){
+                AlertDialog.Builder(this).setTitle("Показать участок")
+                    .setItems(areas.map{it.title()+" · %.1f км".format(it.region.km)}.toTypedArray()){_,i->show(areas[i].region);hint.text=areas[i].title()}
+                    .setNegativeButton("Закрыть",null).show()
+            },48,weight=1f)
+            if(routes.isNotEmpty())list.put(button("GPX · "+routes.size){
+                AlertDialog.Builder(this).setTitle("Показать маршрут")
+                    .setItems(routes.map{lib.label(it.file)+" · %.1f км".format(it.track.km)}.toTypedArray()){_,i->show(BundleCodec.around(routes[i].track));hint.text=lib.label(routes[i].file)}
+                    .setNegativeButton("Закрыть",null).show()
+            },48,if(list.childCount>0)6 else 0,1f)
+            list.put(walk,48,if(list.childCount>0)6 else 0,1f)
+            panel.put(list,gap=8)
+            val save=button("Добавить этот участок",true){}
+            save.setOnClickListener{
+                val chosen=map.selection()
+                val item=areas.find{it.region==chosen} ?: SavedArea(chosen,"")
+                save.isEnabled=false
+                worker.execute{
+                    // Подсказываем крупнейший населённый пункт внутри квадрата, иначе ближайший рядом.
+                    val place=runCatching{
+                        (MapNames.read(file,chosen,true).firstOrNull() ?: MapNames.read(file,chosen.copy(km=chosen.km*3),true)
+                            .minByOrNull{hypot(it.lat-chosen.lat,(it.lon-chosen.lon)*cos(Math.toRadians(chosen.lat)))})?.text
+                    }.getOrNull().orEmpty()
+                    ui.post{
+                        if(isDestroyed || !dialog.isShowing)return@post
+                        save.isEnabled=true
+                        editArea(file,item,place){
+                            pick(file,it.syncKey(),true);dropPack();dialog.dismiss();setPage(0)
+                        }
+                    }
+                }
             }
-            refreshList();panel.put(list,gap=8)
-            panel.put(openRoute,46,5)
-            panel.put(button("На часы · страна, участки и GPX",true){
-                selectAtlas(file,routes,map.selection(),dialog,chosenArea)
-            },50,8)
+            panel.put(save,52,8)
+            radius(3.0);slider.progress=(ln(6.0)/ln(40.0)*100).roundToInt()
             dialog.setContentView(panel);dialog.show()
-            if(choose)selectAtlas(file,routes,area,dialog)
-            map.post{if(dialog.isShowing){if(initial==null)map.fit() else map.fit(initial.box())}}
+            map.post{if(dialog.isShowing){if(initial==null)map.fit() else show(initial)}}
         }
     }
     private var prepared=emptyList<Entry>()
     private fun status(key:String)=when{
-        bridge.pending?.has(key)==true->"ожидает подтверждения"
-        bridge.confirmed?.has(key)==true->"на часах по последней синхронизации"
-        bridge.confirmed==null->"часы не проверены"
-        else->"только на телефоне"
+        bridge.pending?.has(key)==true->"ждёт передачи"
+        bridge.confirmed?.has(key)==true->"на часах"
+        else->"только в телефоне"
     }
     private fun send(p:ParcelMap)=submit(SyncSet(prepared,p.packets))
     private fun submit(set:SyncSet,locked:Boolean=false){
@@ -616,67 +780,55 @@ class MainActivity:ComponentActivity(){
         bridge.refresh()
         val devices=bridge.devices.filter{!locked || it.deviceIdentifier.toLong()==bridge.lastDevice}
         if(devices.isEmpty()){announce("Подключите часы через Garmin Connect");return}
-        AlertDialog.Builder(this).setTitle("Синхронизация с часами")
-            .setItems(devices.map{it.friendlyName}.toTypedArray()){_,i->
-                val same=devices[i].deviceIdentifier.toLong()==bridge.lastDevice
-                val removed=bridge.confirmed?.items.orEmpty().filterNot{set.has(it.key)}
-                val warning=when{
-                    !same || bridge.confirmed==null->"Текущий состав неизвестен. Набор на часах будет заменён."
-                    removed.isEmpty()->"Неизменившиеся части карты будут взяты с часов."
-                    else->"С часов будут удалены "+removed.joinToString{it.title}
-                }
-                val replace=if(bridge.pending!=null && bridge.pending!=set)" Новая передача заменит незавершённую очередь." else ""
-                AlertDialog.Builder(this).setTitle(devices[i].friendlyName)
-                    .setMessage(warning+replace+"\n\nОставьте TrailBridge открытым на телефоне и часах до подтверждения. Файлы телефона сохранятся.")
-                    .setPositiveButton("Начать"){_,_->bridge.send(devices[i],set);render();scroll.scrollTo(0,0)}
-                    .setNegativeButton("Отмена",null).show()
-            }.setNegativeButton("Отмена",null).show()
+        if(devices.size==1){confirm(devices[0],set);return}
+        AlertDialog.Builder(this).setTitle("Какие часы?")
+            .setItems(devices.map{it.friendlyName}.toTypedArray()){_,i->confirm(devices[i],set)}
+            .setNegativeButton("Отмена",null).show()
+    }
+    private fun confirm(device:IQDevice,set:SyncSet){
+        val same=device.deviceIdentifier.toLong()==bridge.lastDevice
+        val removed=bridge.confirmed?.items.orEmpty().filterNot{set.has(it.key)}
+        val warning=when{
+            !same || bridge.confirmed==null->"Что сейчас на часах, неизвестно. Этот набор заменит прежний."
+            removed.isEmpty()->"Передадим только изменившиеся части."
+            else->"С часов будут удалены: "+removed.joinToString{it.title}+"."
+        }
+        val replace=if(bridge.pending!=null && bridge.pending!=set)" Незавершённая передача будет отменена." else ""
+        AlertDialog.Builder(this).setTitle("Отправить на "+device.friendlyName+"?")
+            .setMessage(warning+replace+"\n\nОткройте TrailBridge на часах и держите открытым до конца передачи.")
+            .setPositiveButton("Отправить"){_,_->bridge.send(device,set);render()}
+            .setNegativeButton("Отмена",null).show()
     }
     private fun removeWatch(key:String){
         val old=bridge.confirmed ?: return
         if(old.has(key))submit(old.without(key),true)
     }
     private fun syncPanel(){
-        if(bridge.busy){
-            body.put(label(bridge.state,16,green,true),gap=8)
-            body.put(label("Оставьте TrailBridge открытым на телефоне и часах",13,muted),gap=4)
-            body.put(button("Прервать"){bridge.cancel()},46,6)
-            return
-        }
+        if(bridge.busy)return
         if(bridge.result.isNotBlank())body.put(label(bridge.result,14,if(bridge.pending!=null)orange else green),gap=8)
         bridge.pending?.let{q->
-            body.put(button("Возобновить синхронизацию",true){submit(q,true)},48,6)
-            body.put(button("Снять с очереди"){bridge.discard()},44,5)
+            val pair=row()
+            pair.put(button("Продолжить передачу",true){submit(q,true)},50,weight=1.6f)
+            pair.put(button("Отменить"){bridge.discard()},50,8,1f)
+            body.put(pair,gap=8)
         }
-        val set=bridge.confirmed ?: return
-        if(set.items.isEmpty())return
-        body.put(button("На часах · последний состав · "+set.items.size){
-            AlertDialog.Builder(this).setTitle("Выберите, что удалить с часов")
-                .setItems(set.items.map{it.title}.toTypedArray()){_,i->removeWatch(set.items[i].key)}
-                .setNegativeButton("Назад",null).show()
-        },46,6)
     }
-    private fun manage(file:File,isMap:Boolean){
-        val menu=mutableListOf("Удалить с телефона")
-        if(bridge.confirmed?.has(file.name)==true)menu.add("Удалить с часов")
-        AlertDialog.Builder(this).setTitle(lib.label(file)).setItems(menu.toTypedArray()){_,i->
-            if(i==1){removeWatch(file.name);return@setItems}
-            if(bridge.busy || task || bridge.pending!=null){announce("Сначала завершите операцию или снимите передачу с очереди");return@setItems}
-            AlertDialog.Builder(this).setTitle("Удалить с телефона?")
-                .setMessage((if(isMap)"Удалятся карта, её участки и кеш. GPX останутся." else "Удалится GPX из библиотеки. Участки останутся.")+" На часах ничего не изменится.")
-                .setPositiveButton("Удалить"){_,_->
-                    if(!file.delete()){announce("Не удалось удалить файл");return@setPositiveButton}
-                    if(isMap){
-                        saved.clear(file);OfflineMap.clearCache(this,file)
-                        if(currentMap==file){currentMap=null;baseFile=null;baseMap=null}
-                    }else{
-                        saved.detach(file)
-                        if(currentTrack==file){currentTrack=null;track=null}
-                    }
-                    lib.prefs.edit().remove("label/"+file.name).remove("source/"+file.name).apply()
-                    preview=null;atlasSummary="";save();render()
-                }.setNegativeButton("Отмена",null).show()
-        }.show()
+    private fun removeFile(file:File,isMap:Boolean){
+        if(bridge.busy || task || bridge.pending!=null){announce("Сначала завершите операцию или отмените прошлую передачу");return}
+        AlertDialog.Builder(this).setTitle("Удалить с телефона?")
+            .setMessage((if(isMap)"Удалятся карта, её участки и кеш. GPX останутся." else "Удалится GPX из библиотеки. Участки останутся.")+" На часах ничего не изменится.")
+            .setPositiveButton("Удалить"){_,_->
+                if(!file.delete()){announce("Не удалось удалить файл");return@setPositiveButton}
+                if(isMap){
+                    saved.clear(file);OfflineMap.clearCache(this,file)
+                    if(currentMap==file){currentMap=null;baseFile=null;baseMap=null;routesHere=emptyList();scanned="";scanning=false}
+                }else{
+                    saved.detach(file)
+                    if(currentTrack==file){currentTrack=null;track=null}
+                }
+                lib.prefs.edit().remove("label/"+file.name).remove("source/"+file.name).remove("chosen/"+file.name).apply()
+                dropPack();save();render()
+            }.setNegativeButton("Отмена",null).show()
     }
 
     private fun coordinates(){
@@ -701,43 +853,42 @@ class MainActivity:ComponentActivity(){
     }
 
     private fun routes(){
-        body.put(label("Маршруты",30,ink,true))
-        body.put(label("Сохранённые GPX доступны без интернета",14,muted),gap=5)
-        body.put(button("＋  Импортировать GPX",true){browse(false)},54,18)
+        body.put(label("Маршруты",28,ink,true))
+        body.put(label("Нажмите на маршрут, чтобы взять его на часы",14,muted),gap=5)
+        notices()
+        body.put(button("＋ Импортировать GPX",true){browse(false)},54,16)
         val files=lib.all(lib.routes)
-        section("БИБЛИОТЕКА   ·   ${files.size}")
-        if(files.isEmpty())body.put(label("Выберите GPX на телефоне. Имя и длину маршрута определим по файлу.",15,muted),gap=12)
-        for(file in files){
-            val item=card(lib.label(file),"GPX сохранён · "+status(file.name)+" · удерживайте для переименования",currentTrack==file){loadTrack(file)}
-            item.setOnLongClickListener{
-                val field=EditText(this).apply{setText(lib.label(file));selectAll()}
-                AlertDialog.Builder(this).setTitle("Название маршрута").setView(field)
-                    .setPositiveButton("Сохранить"){_,_->if(field.text.isNotBlank()){lib.rename(file,field.text.toString());render()}}
-                    .setNegativeButton("Отмена",null).show();true
-            }
-            body.put(item,gap=10)
-            body.put(button("Управление GPX"){manage(file,false)},44,4)
-        }
+        section("В ТЕЛЕФОНЕ · ${files.size}")
+        if(files.isEmpty())body.put(label("Здесь появятся GPX и пешие пути, проложенные по карте.",15,muted),gap=12)
+        val keys=currentMap?.let{picks(it)}.orEmpty()
+        for(file in files)body.put(card(lib.label(file),status(file.name).replaceFirstChar{it.uppercase()},currentTrack==file || file.name in keys,{routeMenu(it,file)}){loadTrack(file)},gap=8)
     }
     private fun maps(){
-        body.put(label("Карты",30,ink,true))
-        body.put(label("Откройте скачанную карту, чтобы увидеть маршруты и сохранённые участки.",15,muted),gap=5)
-        body.put(button("Выбрать страну",true){catalogue()},54,16)
-        body.put(button("Открыть файл .map"){browse(true)},50,10)
-        body.put(button("Перенос библиотеки"){libraryDialog()},50,10)
+        body.put(label("Карты",28,ink,true))
+        body.put(label("Скачанные карты работают без интернета",14,muted),gap=5)
+        body.put(button("Скачать страну",true){catalogue()},54,16)
+        notices()
         val files=lib.all(lib.maps)
-        section("НА ТЕЛЕФОНЕ   ·   ${files.size}")
-        for(f in files){
-            body.put(card(lib.label(f),"%.1f МБ  ·  Участки: %d  ·  Скачана".format(f.length()/1048576.0,saved.all(f).size)+" · "+status(f.name),f==currentMap){pickCenter(f)},gap=10)
-            body.put(button("Управление картой"){manage(f,true)},44,4)
+        section("В ТЕЛЕФОНЕ · ${files.size}")
+        for(f in files)body.put(card(lib.label(f),"%.1f МБ · участков: %d · ".format(f.length()/1048576.0,saved.all(f).size)+status(f.name),f==currentMap,{
+            menu(it,"Открыть карту" to {pickCenter(f)},onWatch(f.name),"Удалить с телефона" to {removeFile(f,true)})
+        }){useMap(f);setPage(0)},gap=8)
+        section("НА ЧАСАХ")
+        val set=bridge.confirmed
+        if(set==null || set.items.isEmpty())body.put(label("Состав появится после первой синхронизации.",14,muted),gap=8)
+        else{
+            body.put(label("По последней синхронизации",13,muted),gap=4)
+            for(item in set.items)body.put(card(item.title,"",menu={menu(it,onWatch(item.key))}){},gap=8)
         }
-
-        body.put(label("Mapsforge v5  ·  © OpenStreetMap contributors\nopenstreetmap.org/copyright  ·  ODbL 1.0",12,muted),gap=24)
-        body.put(button("Об источниках и лицензиях"){
+        section("ЕЩЁ")
+        body.put(button("Открыть файл .map"){browse(true)},50,8)
+        body.put(button("Перенос библиотеки"){libraryDialog()},50,8)
+        body.put(button("Источники и лицензии"){
             val credits=assets.open("credits.txt").bufferedReader().use{it.readText()}
             AlertDialog.Builder(this).setTitle("Источники и лицензии").setMessage(credits)
                 .setPositiveButton("Закрыть",null).show()
-        },46,14)
+        },50,8)
+        body.put(label("Mapsforge v5  ·  © OpenStreetMap contributors\nopenstreetmap.org/copyright  ·  ODbL 1.0",12,muted),gap=16)
     }
     private fun catalogue(){
         val panel=column().apply{setPadding(dp(20),0,dp(20),0)}
@@ -754,7 +905,7 @@ class MainActivity:ComponentActivity(){
     }
     private fun download(path:String){
         val existing=lib.all(lib.maps).find{lib.prefs.getString("source/"+it.name,null)==path}
-        if(existing!=null){announce("Карта уже скачана");pickCenter(existing);return}
+        if(existing!=null){announce("Карта уже скачана");useMap(existing);setPage(0);return}
         if(lib.downloading>=0){announce("Карта уже загружается");return}
         AlertDialog.Builder(this).setTitle(lib.title(path)).setMessage("Скачать .map с download.mapsforge.org? Карты крупных стран занимают несколько гигабайт. Рекомендуется Wi-Fi.")
             .setPositiveButton("Скачать"){_,_->runCatching{lib.download(path);progress="Загрузка…";render()}.onFailure{announce("Загрузка недоступна. Откройте файл .map")}}

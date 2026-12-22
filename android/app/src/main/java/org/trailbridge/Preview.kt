@@ -18,6 +18,8 @@ class Preview(context:Context):View(context) {
     private val path=Path()
     private val outline=Path()
     private val medium=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    // Тысячи линий рисуются один раз в картинку. Иначе они перерисовывались на каждом кадре прокрутки.
+    init{setLayerType(LAYER_TYPE_SOFTWARE,null)}
     private fun unit()=(if(region.km==127.0)width*0.49 else min(width,height)*0.46)/region.km*111
     private val colors=listOf("#153C37","#70B7D6","#ECCD93","#769591","#B8E5B1","#FF8452","#77BE80","#927E71","#56DFFF","#FEE180").map(Color::parseColor)
     override fun onDraw(canvas:Canvas){

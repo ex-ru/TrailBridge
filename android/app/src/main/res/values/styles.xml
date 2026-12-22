@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dark">#0C1C1A</color>
+    <color name="tile">#1A312D</color>
+    <color name="green">#BFF581</color>
+    <style name="Trail" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/green</item>
+        <item name="android:colorPrimary">@color/dark</item>
+        <item name="android:windowBackground">@color/dark</item>
+        <item name="android:alertDialogTheme">@style/Trail.Dialog</item>
+    </style>
+    <style name="Trail.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/green</item>
+        <item name="android:colorBackground">@color/tile</item>
+        <item name="android:colorBackgroundFloating">@color/tile</item>
+    </style>
+</resources>

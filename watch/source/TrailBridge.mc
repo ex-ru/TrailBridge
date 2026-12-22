@@ -52,7 +52,7 @@ class TrailBridge extends Application.AppBase {
         return [screen,new Touch(screen)];
     }
     function resumeMap() as Void {
-        for(var i=0;i<1;i+=1){
+        for(var work=0;work<700;work+=inbox.weight){
             if(inbox.restoreStep()){
                 timer.stop();timer=null;
                 screen.home();
@@ -77,7 +77,8 @@ class TrailBridge extends Application.AppBase {
             if(data.equals("CLEAR07")){
                 reply(inbox.clearAtlas());screen.home();screen.panel.reset();WatchUi.requestUpdate();return;
             }
-            if(data.length()==8 && data.substring(0,1).equals("V")){
+            // W присылает телефон с компактными блоками. Версии до 0.10 на него отвечают ошибкой.
+            if(data.length()==8 && (data.substring(0,1).equals("V") || data.substring(0,1).equals("W"))){
                 reply(inbox.offset(data.substring(1,null))+":"+inbox.version);return;
             }
             if(data.length()==4 && data.substring(0,1).equals("I")){
@@ -415,37 +416,79 @@ class TrailView extends WatchUi.View {
         }
         dc.drawText(width/2,y,font,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
     }
-    hidden function fillGround(dc,p as Array<Number>,mid){
-        var points=[];
-        for(var j=1;j<p.size();j+=2){
-            var u=(p[j+1]-lon)*lonScale;var v=(lat-p[j])*latScale;
-            points.add([mid+(u*cs+v*sn).toNumber(),mid+(v*cs-u*sn).toNumber()]);
+    // Поля объекта в циклах заменены локальными переменными: на часах доступ к ним в несколько раз дешевле.
+    // Возвращает число обработанных чисел, по нему ограничивается работа за один вызов.
+    hidden function fillGround(dc,rows as Array<Array<Number>>,mid){
+        var y0=lat;var x0=lon;var sy=latScale;var sx=lonScale;var c=cs;var s=sn;
+        var work=0;
+        for(var i=0;i<rows.size();i+=1){
+            var p=rows[i];
+            var n=p.size();
+            var points=new [n/2];
+            for(var j=1;j<n;j+=2){
+                var u=(p[j+1]-x0)*sx;var v=(y0-p[j])*sy;
+                points[j/2]=[mid+(u*c+v*s).toNumber(),mid+(v*c-u*s).toNumber()];
+            }
+            dc.setColor(p[0]==1 ? 0xAAD8EE : 0xA7C99A,Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(points as Array<Graphics.Point2D>);
+            work+=n;
         }
-        dc.setColor(p[0]==1 ? 0xAAD8EE : 0xA7C99A,Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(points);groundCount+=1;
+        groundCount+=rows.size();
+        return work;
     }
     function stroke(dc,p as Array<Number>,mid) {
-        var k=p[0];
-        if((k==7 && scale>350) || ((k==8 || k==9) && scale>2300) ||
-            (k==3 && scale>5500) || ((k==4 || k==6) && scale>10000)){return;}
-        dc.setColor(k==10 ? 0x008AC5 : (inbox.visible.multi ? paper[k] : colours[k]),Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(k==5 ? 5 : (k==2 ? 3 : (k==3 || k==7 ? 1 : 2)));
-        var u=(p[2]-lon)*lonScale;
-        var v=(lat-p[1])*latScale;
-        var x=mid+(u*cs+v*sn).toNumber();
-        var y=mid+(v*cs-u*sn).toNumber();
-        if(k==8 || k==9){
-            dc.fillCircle(x,y,5);dc.setColor(0x0B191E,Graphics.COLOR_TRANSPARENT);dc.fillCircle(x,y,2);return;
-        }
-        for(var j=3;j<p.size();j+=2){
-            u=(p[j+1]-lon)*lonScale;v=(lat-p[j])*latScale;
-            var a=mid+(u*cs+v*sn).toNumber();
-            var b=mid+(v*cs-u*sn).toNumber();
-            if ((a!=x || b!=y) && !((a<0 && x<0)||(b<0 && y<0)||(a>width && x>width)||(b>width && y>width))) {
-                dc.drawLine(x,y,a,b);
+        strokes(dc,[p] as Array<Array<Number>>,mid,0,0,width,width);
+    }
+    // Рисует линии, задевающие прямоугольник west…east, north…south в пикселях.
+    hidden function strokes(dc,rows as Array<Array<Number>>,mid,west,north,east,south){
+        var y0=lat;var x0=lon;var sy=latScale;var sx=lonScale;var c=cs;var s=sn;var zoomed=scale;
+        var straight=rotation==0;
+        var tones=inbox.visible.multi ? paper : colours;
+        var last=0;var skip=false;var work=0;
+        for(var i=0;i<rows.size();i+=1){
+            var p=rows[i];
+            var k=p[0];
+            // Android группирует линии по виду, поэтому цвет и толщина меняются редко.
+            if(k!=last){
+                last=k;
+                skip=(k==7 && zoomed>350) || (k>=8 && k<10 && zoomed>2300) ||
+                    (k==3 && zoomed>5500) || ((k==4 || k==6) && zoomed>10000);
+                if(!skip){
+                    dc.setColor(k==10 ? 0x008AC5 : tones[k],Graphics.COLOR_TRANSPARENT);
+                    dc.setPenWidth(k==5 ? 5 : (k==2 ? 3 : (k==3 || k==7 ? 1 : 2)));
+                }
             }
-            x=a; y=b;
+            if(skip){continue;}
+            var n=p.size();
+            work+=n;
+            var u=(p[2]-x0)*sx;
+            var v=(y0-p[1])*sy;
+            var x=mid+(u*c+v*s).toNumber();
+            var y=mid+(v*c-u*s).toNumber();
+            if(k==8 || k==9){
+                if(x>west-6 && x<east+6 && y>north-6 && y<south+6){
+                    dc.fillCircle(x,y,5);dc.setColor(0x0B191E,Graphics.COLOR_TRANSPARENT);dc.fillCircle(x,y,2);
+                    last=0;
+                }
+                continue;
+            }
+            for(var j=3;j<n;j+=2){
+                var a;var b;
+                if(straight){
+                    a=mid+((p[j+1]-x0)*sx).toNumber();
+                    b=mid+((y0-p[j])*sy).toNumber();
+                }else{
+                    u=(p[j+1]-x0)*sx;v=(y0-p[j])*sy;
+                    a=mid+(u*c+v*s).toNumber();
+                    b=mid+(v*c-u*s).toNumber();
+                }
+                if((a!=x || b!=y) && !((a<west && x<west) || (b<north && y<north) || (a>east && x>east) || (b>south && y>south))){
+                    dc.drawLine(x,y,a,b);
+                }
+                x=a;y=b;
+            }
         }
+        return work;
     }
     function onUpdate(screen) {
         width=screen.getWidth();
@@ -515,7 +558,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.9.0",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.10.0",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
@@ -583,8 +626,10 @@ class TrailView extends WatchUi.View {
         var budget=1100;
         if(rotation!=0){dy=(dy*1.42).toNumber();dx=(dx*1.42).toNumber();}
         var north=lat+dy;var south=lat-dy;var west=lon-dx;var east=lon+dx;
+        var left=0;var top=0;var right=width;var bottom=width;
         if(reusedPixels>0){
             var rect=strips[strip] as Array<Number>;
+            left=rect[0]-3;top=rect[1]-3;right=rect[0]+rect[2]+3;bottom=rect[1]+rect[3]+3;
             // Обратная проекция полосы с полем под толщину линий.
             var cx=rect[0]+rect[2]*0.5-mid;var cy=rect[1]+rect[3]*0.5-mid;
             var u=cx*cs-cy*sn;var v=cx*sn+cy*cs;
@@ -595,21 +640,26 @@ class TrailView extends WatchUi.View {
         }
         var read=0;
         var started=System.getTimer();
-        var tileEnd=resumeTile>0 && strip<strips.size()-1 ? resumeTile : sheet.tiles.size();
-        while(tileCursor<tileEnd){
-            var box=(sheet.tiles as Array<Array<Number>>)[tileCursor];
-            tileCursor+=1;
-            if(sheet.multi && box[5]!=1 && scale>=200){continue;}
+        var boxes=sheet.tiles as Array<Array<Number>>;
+        var tileEnd=resumeTile>0 && strip<strips.size()-1 ? resumeTile : boxes.size();
+        var multi=sheet.multi;
+        var coarse=scale>=200;
+        var at=tileCursor;
+        while(at<tileEnd){
+            var box=boxes[at];
+            at+=1;
+            // box[7] — самый мелкий масштаб, на котором в блоке ещё есть видимые линии.
             if(box[1]>north || box[2]<south || box[3]>east || box[4]<west){continue;}
+            if(multi && ((coarse && box[5]!=1) || box[7]<scale)){continue;}
+            tileCursor=at;
             var rows=tile(sheet,box[0]) as Array<Array<Number>>;
-            for(var ri=0;ri<rows.size();ri+=1){
-                if(sheet.multi && box[5]==2){fillGround(dc,rows[ri],mid);}
-                else{stroke(dc,rows[ri],mid);}
-                hits+=1;
-            }
+            budget-=(multi && box[5]==2 ? fillGround(dc,rows,mid) : strokes(dc,rows,mid,left,top,right,bottom))/2;
+            hits+=rows.size();
             read+=1;
-            if(read>=12 || System.getTimer()-started>=16){return false;}
+            // Предел по времени держит экран отзывчивым, предел по точкам защищает от сторожевого таймера.
+            if(read>=12 || budget<=0 || System.getTimer()-started>=40){return false;}
         }
+        tileCursor=at;
         if(resumeTile>0 && strip<strips.size()-1){return true;}
         while(cursor<paths.size()+route.size()){
             if(budget<=0){return false;}

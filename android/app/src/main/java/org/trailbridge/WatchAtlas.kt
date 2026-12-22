@@ -43,10 +43,6 @@ object WatchAtlas {
         return result
     }
     private fun overview(r:Region,roads:List<Road>):List<String>{
-        val factor=ceil(r.km/(111*cos(Math.toRadians(r.lat)))*1e5/131000).toInt().coerceIn(1,200)
-        val head=origin(r)+number(factor,5)+"O"
-        val result=mutableListOf<String>()
-        val body=StringBuilder()
         val c=cos(Math.toRadians(r.lat))
         val ranked=roads.map{Road(it.kind,BundleCodec.simplify(it.coords,c,max(12.0,r.km*1.1)))}
             .sortedByDescending{road->val a=road.coords;hypot(a.first()-a[a.size-2],(a[1]-a.last())*c)}
@@ -54,30 +50,8 @@ object WatchAtlas {
         val lines=ranked.filter{road->
             val bytes=3*road.coords.size+3
             if(bytes<=room){room-=bytes;true}else false
-        }.sortedBy{road->
-            val a=road.coords
-            floor((a[0]-r.lat)*444/r.km)*100+floor((a[1]-r.lon)*444*c/r.km)
         }
-        for(line in lines){
-            val a=line.coords
-            var i=0
-            while(i<a.size-2){
-                val end=min(i+228,a.size)
-                val count=(end-i)/2
-                if(body.length+3+6*count>720){
-                    result.add(head+body);body.clear()
-                    if(result.size==28)return result
-                }
-                body.append((48+line.kind).toChar()).append((48+count/64).toChar()).append((48+count%64).toChar())
-                for(j in i until end){
-                    val offset=(a[j]-if(j%2==0)r.lat else r.lon)*1e5/factor
-                    body.append(code(offset.roundToInt().coerceIn(-131072,131071)+131072))
-                }
-                i=end-2
-            }
-        }
-        if(body.isNotEmpty())result.add(head+body)
-        return result
+        return TilePack.overview(lines,c,28)
     }
     fun build(file:File,title:String,regions:List<SavedArea>,routes:List<Track>,settings:MapOptions,linked:Map<String,Track> = emptyMap()):ParcelMap{
         require(regions.size<=12 && routes.size<=12){"Выберите до 12 участков и 12 GPX за одну отправку"}
@@ -132,8 +106,11 @@ object WatchAtlas {
             }
             val ways=Atlas.lines(file,r.lat,r.lon,r.km,track=t,options=if(t!=null)settings else settings.copy(along=false))
             require(ways.isNotEmpty()){"Нет выбранных дорог для участка «"+area.title()+"». Проверьте слои и границы."}
-            val pack=BundleCodec.prepare(r,ways,null,settings,cap.coerceAtLeast(2),listOfNotNull(t))
-            frames+=pack.packets.map{meta(r)+"D"+it.drop(36)}
+            val near=Nearby(r,t?.segments.orEmpty())
+            val eps=when(settings.detail){0->8.0;1->3.0;else->1.2}
+            val pack=TilePack.detail(ways.map{it to near.priority(it)}.sortedBy{it.second}.map{it.first},
+                cos(Math.toRadians(r.lat)),eps,cap.coerceAtLeast(2),when(settings.detail){0->4;1->2;else->1})
+            frames+=pack.frames
             omitted+=pack.omitted
             if(i==0){preview.clear();preview+=pack.lines}
         }

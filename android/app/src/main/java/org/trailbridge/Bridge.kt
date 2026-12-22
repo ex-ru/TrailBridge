@@ -3,6 +3,7 @@ package org.trailbridge
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
@@ -20,6 +21,12 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
         private set
     var busy=false
         private set
+    var done=0
+        private set
+    var total=0
+        private set
+    /** Минуты на передачу по скорости прошлой синхронизации. Без неё оценки нет. */
+    fun minutes(frames:Int):Int?=prefs.getLong("syncPace",0).takeIf{it>0 && frames>0}?.let{((it*frames+59999)/60000).toInt()}
     private var epoch=0
     private var closed=false
     private var hasResult=false
@@ -95,7 +102,9 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
         var resumed=0
         var position=0
         var base=""
-        var request=if(clear)"V0000000" else (if(atlas)"V" else "Q")+id
+        // Компактные блоки понимают часы с версии 0.10. Старые ответят на W ошибкой формата.
+        val compact=atlas && frames.any{it[36]=='E' || it[36]=='P'}
+        var request=if(clear)"V0000000" else (if(compact)"W" else if(atlas)"V" else "Q")+id
         val delta=Delta(frames)
         var sent=0
         var reused=0
@@ -103,11 +112,14 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
         var end=0
         var receipt=false
         var copying=false
+        var started=0L
+        done=0;total=0
         fun success(){
             try{journal.confirm(did)}catch(_:Exception){finish("Часы ответили, ошибка сохранения статуса");return}
+            if(sent>=10)prefs.edit().putLong("syncPace",(SystemClock.elapsedRealtime()-started)/sent).apply()
             confirmed=set;pending=null
             finish(if(clear)"Успешная синхронизация · набор удалён с часов" else
-                "Успешная синхронизация · передано $sent · с часов взято $reused · до перерыва $resumed · всего ${frames.size}")
+                "Успешная синхронизация · новых частей: $sent из $total")
         }
         fun next(){
             if(run!=epoch || closed)return
@@ -121,6 +133,7 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
             val probe=request.isNotEmpty()
             val (payload,step)=if(probe) request to 0 else delta.next(position,base)
             end=position+step
+            if(!probe){done=end;total=frames.size;if(started==0L)started=SystemClock.elapsedRealtime()}
             copying=payload.startsWith("X4")
             update(if(clear)"Удаление с часов…" else if(probe)"Сверяем содержимое часов…" else
                 "Синхронизация $end / ${frames.size} · повторно использовано $reused")
@@ -146,6 +159,8 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
                 if(run!=epoch || status!=ConnectIQ.IQMessageStatus.SUCCESS)return@post
                 val reply=data?.firstOrNull() as? String ?: return@post
                 when{
+                    reply=="ERRНеверный формат" && request.startsWith("W")->
+                        finish("Ошибка · обновите TrailBridge на часах до версии 0.10")
                     reply.startsWith("ERR")->finish("Ошибка · "+reply.drop(3))
                     copying && reply=="B"+id+end && end<frames.size->{
                         reused+=end-position;position=end;next()
@@ -163,7 +178,7 @@ internal class Bridge(private val owner:Activity,private val changed:()->Unit) {
                             else->{request="CLEAR07";next()}
                         }
                     }
-                    reply.startsWith("R"+id) && (request.startsWith("V") || request.startsWith("Q"))->{
+                    reply.startsWith("R"+id) && request.firstOrNull() in setOf('V','W','Q')->{
                         val start=reply.drop(8).substringBefore(':').toIntOrNull() ?: return@post
                         if(start !in frames.indices)return@post
                         base=reply.substringAfter(':',"")
