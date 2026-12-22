@@ -1,0 +1,80 @@
+# Testing TrailBridge 0.9.0
+
+[Русский](testing.md) · **English** · [User guide](../README.en.md)
+
+## Reproduce the tests
+
+1. Install Android SDK 37, JDK 21 and the Connect IQ SDK with all the profiles in [devices.json](../tools/devices.json). Set `$env:TRAIL_TEST_DIR` to a separate directory containing [cyprus.map](https://download.mapsforge.org/maps/v5/europe/cyprus.map) and [monaco.map](https://download.mapsforge.org/maps/v5/europe/monaco.map). These maps are downloaded separately. Start the Connect IQ simulator and set `$env:CIQ_KEY` to the path to your DER signing key.
+2. Run these commands in PowerShell from the project root.
+
+```powershell
+./tools/build.ps1 -SigningKey $env:CIQ_KEY
+./android/gradlew.bat -p android :app:testDebugUnitTest --rerun-tasks :app:lintDebug -PtrailSimulator=false
+python tools/fixtures.py $env:TRAIL_TEST_DIR
+$sdk = (Get-Content "$env:APPDATA/Garmin/ConnectIQ/current-sdk.cfg" -Raw).Trim()
+Set-Location watch
+foreach ($device in (Get-Content ../tools/devices.json -Raw | ConvertFrom-Json).PSObject.Properties.Name) {
+    & "$sdk/bin/monkeyc.bat" -f test.jungle -d $device -w -t -y $env:CIQ_KEY -o "../dist/$device-test.prg"
+    if ($LASTEXITCODE) { throw "Build failed $device" }
+    & "$sdk/bin/monkeydo.bat" "../dist/$device-test.prg" $device /t
+    if ($LASTEXITCODE) { throw "Tests failed $device" }
+}
+Set-Location ..
+```
+
+3. To test the transport, build a separate Android app with `-PtrailSimulator=true` and run it in the Android emulator. Run `adb -s emulator-5554 forward tcp:7381 tcp:7381`, substituting your emulator ID. Launch the PRG in the Venu 3 simulator and choose **adb Connection → Start**. When finished, run `adb -s emulator-5554 forward --remove tcp:7381`. Build with `-PtrailSimulator=false` for a physical phone.
+
+## Sign the Android APK
+
+The phone build uses WIRELESS. A debug build is sufficient for local testing. For a release, build the APK from the project root and sign it with your permanent key. Set `$env:TB_KEYSTORE` to your keystore path and enter the password when prompted by apksigner. Keep keys and passwords private.
+
+```powershell
+./android/gradlew.bat -p android :app:assembleRelease -PtrailSimulator=false
+if ($LASTEXITCODE) { throw "Build failed" }
+$sign = "$env:ANDROID_HOME/build-tools/36.0.0/apksigner.bat"
+New-Item -ItemType Directory -Force dist/release | Out-Null
+& $sign sign --ks $env:TB_KEYSTORE --out dist/release/TrailBridge.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+if ($LASTEXITCODE) { throw "Signing failed" }
+& $sign verify --verbose --print-certs dist/release/TrailBridge.apk
+```
+
+The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72b479991ad360fd699606e01138c3529dde12a887c03791f32c41efb70af638`. Each release includes file hashes in SHA256SUMS.txt. On Windows, run `Get-FileHash .\TrailBridge.apk -Algorithm SHA256` to check the APK.
+
+## Results
+
+GitHub Actions builds an unsigned Android release and runs Lint and unit tests without external maps. Tests that require TRAIL_TEST_DIR are skipped in CI. The full map and simulator tests run locally.
+
+- All 15 JVM tests passed with both maps available. They cover atlas preparation, changed and unchanged map fragments, queue persistence, removal of GPX tracks and areas, and backup recovery. Android Lint reported 0 errors and 40 warnings. APK v2 signing was verified.
+- Each of the ten watch profiles has five Connect IQ tests. Movement tests check frame updates, zoom stability and turns at the 40 m and 80 m scale bars in both orientation modes. Panning and then zooming into the test map required no additional disk reads in the cache test.
+
+### Earlier checks in 0.7.0
+
+- Android API 37 tests covered importing a .map file through the system picker, opening the overview, switching to detail, choosing a GPX track and saving an area. The synthetic tracks are for testing only.
+- The first ADB map reuse test triggered a watchdog timeout. The fix spread processing across timer callbacks. After restart the app recovered 11 previously received fragments and reused 52 from the watch. Removing a GPX track left 61 map fragments on the watch and preserved the GPX on Android. [Adding the track again](sync-07.png) sent only two of 63 fragments. A subsequent sync with no changes sent zero. These counts exclude control messages.
+
+## Physical watch checks
+
+Disconnect USB, start both 0.9.0 apps, check the Garmin Connect connection and sync a small test area. Check local roads at the 80 m scale bar, restart both apps, sync again, interrupt Bluetooth, remove a single GPX and save a FIT activity. ADB tests cannot establish Bluetooth reliability, GPS accuracy or battery life on a hike.
+
+A test activity from a physical Venu 3 reached Garmin Connect. Its accuracy has not been evaluated. The other models still need field tests. Walk a route with junctions at both zoom levels, make several turns and check for blank frames. Test zoom, pause and save, then compare distance and time with a reference track.
+
+## Library migration
+
+On a disposable copy of an Android API 37 emulator, install the migration APK signed with the original key over 0.7.0. Use a library with a map, a GPX track and a saved area. [Move the library](../README.en.md#updating-android-and-moving-your-library) into a clean release installation and immediately export it again. The two exports had identical SHA-256 hashes in the 0.8.0 test. JVM tests also cover truncated and corrupted files, name conflicts and rollback on commit failure.
+
+## Models added in 0.9.0
+
+Run the full Connect IQ suite separately for `vivoactive5`, `vivoactive6`, `fr165` and `fr165m`. On vívoactive check the on-screen + and − controls. On both Forerunner 165 models also check UP and DOWN. The automated test supplies screen coordinates and key codes. Physical presses and sunlight readability still need testing on a watch.
+
+## Watch profiles
+
+| Round touchscreen | SDK ENTER/MENU/ESC | SDK ENTER/ESC | Five-button Forerunner |
+| --- | --- | --- | --- |
+| 390 × 390 | Venu 3S, vívoactive 5 | Venu 4 41 mm, vívoactive 6 | 165, 165 Music, 570 42 mm |
+| 454 × 454 | Venu 3 | Venu 4 45 mm | 570 47 mm |
+
+The menu uses a 454-pixel reference layout. The screen width determines element scaling and the inverse transformation for taps. The map, marker and scale bar use physical pixels. Cache tests measure reused pixels as a proportion of the screen area. ENTER and ESC are required. UP and DOWN control zoom where available.
+
+1. Prioritize watches without detailed built-in maps. Check Garmin specifications and the Connect IQ profile. Current profiles provide at least 768 KiB of watchApp memory and 10 MiB of storage. For other screen sizes or button-only devices, review fonts, layout and controls.
+2. Add the device ID and width to [devices.json](../tools/devices.json), the ID to the [manifest](../watch/manifest.xml) and a separate PRG link in both READMEs. Run `python tools/check_devices.py` and `./tools/build.ps1 -CheckProfiles`. The first also runs in CI. The second uses local SDK profiles.
+3. Build and run the tests above. Check the first and last menu rows, zoom, rotation, Bluetooth, GPS and FIT on hardware. Keep the model marked experimental until those checks pass.
