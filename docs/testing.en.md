@@ -1,4 +1,4 @@
-# Testing TrailBridge 0.9.0
+# Testing TrailBridge
 
 [Русский](testing.md) · **English** · [User guide](../README.en.md)
 
@@ -42,6 +42,38 @@ The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72
 
 ## Results
 
+### Version 0.11.0
+
+This version was built and tested from source. It has not been released yet.
+
+- All 34 JVM tests passed with none skipped. They cover retrying and resuming a transfer after a break, duplicate replies and the choice of automatic areas, among other things. Android Lint reported 0 errors and 47 warnings.
+- The app and tests build for all ten watch profiles. All five Connect IQ tests passed in the simulator on each profile.
+- The map was viewed in the Venu 3 simulator at scales from 41 km to 80 m. Computing a frame took up to 437 ms depending on the scale.
+- In the Android emulator, we checked the tabs, area and track statuses, building a set, screen rotation and starting the background service.
+- Not checked: a physical watch, Bluetooth, transfer and on-request loading between real devices, and the watch system closing the app.
+
+### Version 0.10.0
+
+This version was built and tested from source. It has not been released yet.
+
+- All 22 JVM tests passed with none skipped. Cyprus used the real map. A synthetic map placed at the coordinates of Monaco stood in for monaco.map. Android Lint reported 0 errors and 42 warnings.
+- The regular and test programs build for all ten watch profiles. All five Connect IQ tests passed in the simulator on each profile. Bluetooth transfer and speed on a physical watch were not checked for this version.
+- Transfer size was measured on the same Cyprus map. A dense city area with a 5 km radius at the highest detail level takes 200 parts instead of 339, and the country overview takes 20 instead of 27. On the test map with two areas, detailed blocks take 27 parts instead of 41.
+- On that test map, the average number of blocks that fall within a frame and are read from storage dropped from 7.2 to 2.7 for a window half-width of 160 m, and from 16.1 to 8.8 for 640 m. These figures are calculated from the map contents. They are not timings.
+- Timings were taken in the Venu 3 simulator on the same map for versions 0.9.0 and 0.10.0, with five runs each and an empty cache. The table shows the median time to compute a full frame, excluding the timer pauses between steps. A physical watch will give different values.
+
+| Scale | 0.9.0 | 0.10.0 |
+|---|---|---|
+| 40 | 1359–1422 ms | 110 ms |
+| 80 | 1359–1375 ms | 110–204 ms |
+| 160 | 1359–1469 ms | 218–219 ms |
+| 800 | 172 ms | 78 ms |
+| 3200 | 313–328 ms | 94 ms |
+
+- In the Android emulator, we went through building a map, previewing it, choosing a place, adding an area, and the routes and maps screens.
+
+### Version 0.9.0
+
 GitHub Actions builds an unsigned Android release and runs Lint and unit tests without external maps. Tests that require TRAIL_TEST_DIR are skipped in CI. The full map and simulator tests run locally.
 
 - All 15 JVM tests passed with both maps available. They cover atlas preparation, changed and unchanged map fragments, queue persistence, removal of GPX tracks and areas, and backup recovery. Android Lint reported 0 errors and 40 warnings. APK v2 signing was verified.
@@ -54,7 +86,7 @@ GitHub Actions builds an unsigned Android release and runs Lint and unit tests w
 
 ## Physical watch checks
 
-Disconnect USB, start both 0.9.0 apps, check the Garmin Connect connection and sync a small test area. Check local roads at the 80 m scale bar, restart both apps, sync again, interrupt Bluetooth, remove a single GPX and save a FIT activity. ADB tests cannot establish Bluetooth reliability, GPS accuracy or battery life on a hike.
+Disconnect USB, install the same TrailBridge version on the phone and watch, check the Garmin Connect connection and sync a small test area. Check local roads at the 80 m scale bar, restart both apps, sync again, interrupt Bluetooth, remove a single GPX and save a FIT activity. ADB tests cannot establish Bluetooth reliability, GPS accuracy or battery life on a hike.
 
 A test activity from a physical Venu 3 reached Garmin Connect. Its accuracy has not been evaluated. The other models still need field tests. Walk a route with junctions at both zoom levels, make several turns and check for blank frames. Test zoom, pause and save, then compare distance and time with a reference track.
 

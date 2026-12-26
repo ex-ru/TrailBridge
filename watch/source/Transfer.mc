@@ -68,6 +68,8 @@ class Transfer {
     }
 
     function key(bank, index) { return "p" + bank + "_" + index; }
+    // Начатая и ещё не законченная передача, для первого экрана.
+    function progress(){return pending!=null && nextPart>0 ? "Загружено "+nextPart+"/"+total : "";}
     function available() { return slot != 0 || staged>0; }
     function offset(id) {
         if(restoring){return "ERRЗагрузка карты";}
@@ -119,54 +121,83 @@ class Transfer {
         return false;
     }
 
-    hidden function value(chars as Array<Char>, at) {
-        return (chars[at].toNumber()-48)*4096 +
-            (chars[at+1].toNumber()-48)*64 + chars[at+2].toNumber()-48 - 131072;
+    // Символы переводим в числа одним системным вызовом. Поэлементный toNumber() на часах заметно дороже.
+    // Смещения основания 48 вынесены в y0 и x0, поэтому в цикле остаются только сдвиги разрядов.
+    // null означает повреждённый блок. Проверка символов и суммы выполняется при приёме.
+    hidden function lines(b as Array<Number>,a,y0,x0,f,compact){
+        var rows=[] as Array<Array<Number>>;
+        var end=b.size();
+        if(compact){
+            y0-=3120*f;x0-=3120*f;
+            while(a<end){
+                if(a+6>end){return null;}
+                var kind=b[a]-48;var size=2*(b[a+1]-48);
+                a+=2;
+                if(kind<1 || kind>9 || size<(kind>7 ? 2 : 4) || a+2*size>end){return null;}
+                var row=new [1+size] as Array<Number>;
+                row[0]=kind;
+                for(var j=1;j<=size;j+=2){
+                    row[j]=y0+(b[a]*64+b[a+1])*f;
+                    row[j+1]=x0+(b[a+2]*64+b[a+3])*f;
+                    a+=4;
+                }
+                rows.add(row);
+            }
+            return rows;
+        }
+        y0-=330800*f;x0-=330800*f;
+        while(a<end){
+            if(a+3>end){return null;}
+            var kind=b[a]-48;var count=b[a+1]*64+b[a+2]-3120;
+            a+=3;
+            if(kind<1 || kind>9 || count<2 || count>115 || a+6*count>end){return null;}
+            var row=new [1+2*count] as Array<Number>;
+            row[0]=kind;
+            for(var j=1;j<=2*count;j+=2){
+                row[j]=y0+(b[a]*4096+b[a+1]*64+b[a+2])*f;
+                row[j+1]=x0+(b[a+3]*4096+b[a+4]*64+b[a+5])*f;
+                a+=6;
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
-    hidden function decode(block, first, target, verify) {
-        var chars = block.toCharArray() as Array<Char>;
-        for (var i=0; i<chars.size(); i+=1) {
-            var code = chars[i].toNumber();
+    hidden function decode(block, first, target) {
+        var b = block.toUtf8Array() as Array<Number>;
+        var sum=hash;
+        for (var i=0; i<b.size(); i+=1) {
+            var code = b[i];
             if (code<48 || code>111) { return false; }
-            if(verify){hash = (hash*31 + code) % 1000003;}
+            sum = (sum*31 + code) % 1000003;
         }
-        var a = first;
-        while (a < chars.size()) {
-            if (a+3 > chars.size()) { return false; }
-            var kind = chars[a].toNumber()-48;
-            var count = (chars[a+1].toNumber()-48)*64 + chars[a+2].toNumber()-48;
-            a += 3;
-            if (kind<1 || kind>9 || count<2 || count>115 || a+6*count>chars.size()) { return false; }
-            var coords = new [1+count*2] as Array<Number>;
-            coords[0] = kind;
-            for (var j=1; j<coords.size(); j+=2) {
-                coords[j] = target.lat0 + value(chars,a)*target.factor;
-                coords[j+1] = target.lon0 + value(chars,a+3)*target.factor;
-                a += 6;
-            }
-            target.add(coords);
-        }
+        hash=sum;
+        var rows=lines(b,first,target.lat0,target.lon0,1,false) as Array<Array<Number>>?;
+        if(rows==null){return false;}
+        for(var j=0;j<rows.size();j+=1){target.add(rows[j]);}
         return true;
     }
 
     hidden function titleOf(text){
-        var a=text.toCharArray() as Array<Char>;
+        var a=text.toUtf8Array() as Array<Number>;
         var result="";
         for(var i=0;i+2<a.size();i+=3){
-            var n=value(a,i)+131072;
+            var n=a[i]*4096+a[i+1]*64+a[i+2]-199728;
             if(n>=32 && n<65536){result+=n.toChar().toString();}
         }
         return result;
     }
     hidden function atlasFrame(packet,part){
-        var chars=packet.substring(15,null).toCharArray() as Array<Char>;
+        var b=packet.toUtf8Array() as Array<Number>;
         var stamp=0;
-        for(var j=0;j<chars.size();j+=1){
-            var n=chars[j].toNumber();
-            hash=(hash*31+n)%1000003;
+        var sum=hash;
+        for(var j=15;j<b.size();j+=1){
+            var n=b[j];
+            if(n<48 || n>111){return false;}
+            sum=(sum*31+n)%1000003;
             stamp=(stamp*131+n)%9999991;
         }
+        hash=sum;
         pending.stamps.add(stamp);
         var y=packet.substring(15,23).toNumber()-9000000;
         var x=packet.substring(23,31).toNumber()-18000000;
@@ -199,11 +230,23 @@ class Transfer {
             }
             return true;
         }
-        var overview=kind.equals("O");
-        if(!overview && !kind.equals("F") && !kind.equals("G") && !kind.equals("D")){return false;}
+        // E, P, K и M — компактные блоки, D и O — блоки 0.7–0.9.
+        // K — сеть дорог страны, M — слой участка для средних масштабов. Старшая цифра множителя M — его уровень.
+        var middle=kind.equals("M");
+        var network=kind.equals("K");
+        var level=0;
+        if(middle){
+            level=r/1000;r=r%1000;
+            if(level<1 || level>3 || r<1){return false;}
+        }
+        var compact=kind.equals("E") || kind.equals("P") || network || middle;
+        var overview=kind.equals("O") || kind.equals("P");
+        if(!compact && !overview && !kind.equals("F") && !kind.equals("G") && !kind.equals("D")){return false;}
         var target=new Sheet(y,x,r);
-        if(overview){if(r>200){return false;}target.factor=r;}
-        if(!decode(data,0,target,false)){return false;}
+        if((overview || compact) && r>200){return false;}
+        var rows=lines(b,37,y,x,overview || compact ? r : 1,compact) as Array<Array<Number>>?;
+        if(rows==null){return false;}
+        for(var m=0;m<rows.size();m+=1){target.add(rows[m]);}
         if(kind.equals("G")){
             if(pending.tracks.size()==0 || target.paths.size()>0){return false;}
             var group=(pending.tracks as Array<Array>)[pending.tracks.size()-1] as Array;
@@ -215,14 +258,16 @@ class Transfer {
         }else if(target.paths.size()>0){
             pending.indexTile(part,target.boxes);
             var box=(pending.tiles as Array<Array<Number>>)[pending.tiles.size()-1] as Array<Number>;
-            box.add(overview ? 1 : (kind.equals("F") ? 2 : 0));
+            box.add(network ? 3 : (middle ? 4 : (overview ? 1 : (kind.equals("F") ? 2 : 0))));
+            if(network){pending.layered=true;}
             box.add(hash);
             var ceiling=0;
             for(var q=0;q<target.paths.size();q+=1){
                 var k=(target.paths[q] as Array<Number>)[0];
-                var lim=k==7 ? 350 : ((k==8 || k==9) ? 2300 : (k==3 ? 5500 : ((k==4 || k==6) ? 10000 : 24000)));
+                var lim=k==7 ? 350 : ((k==8 || k==9) ? 2300 : (k==3 ? 5500 : ((k==4 || k==6) ? 10000 : 999999)));
                 if(ceiling<lim){ceiling=lim;}
             }
+            if(middle){ceiling=level==1 ? 8000 : (level==2 ? 2000 : 1000);}
             box.add(ceiling);box.add(stamp);
         }
         return true;
@@ -243,6 +288,11 @@ class Transfer {
             if (part==null || size==null || size<1 || size>(tiled ? 384 : 32) || part<0 || part>=size) {
                 return stopTransfer("Номер части");
             }
+            if(!replay && pending!=null && token.equals(id) && total==size){
+                // Bluetooth иногда доставляет часть дважды или с опозданием. Принятое при этом не сбрасываем.
+                if(part<nextPart){return false;}
+                if(part>nextPart){failure="Повторите отправку";return false;}
+            }
             if (part==0) {
                 nextPart=0;
                 total=size;
@@ -262,6 +312,8 @@ class Transfer {
                     Application.Storage.deleteValue("atlasIndex"+pending.bank);
                 }
             }
+            // Часть другого набора не повод забыть начатый: телефон переспросит номер.
+            if(!replay && (pending==null || !token.equals(id))){failure="Повторите отправку";return false;}
             if (pending==null || tiled!=pending.tiled || part!=nextPart || size!=total || !token.equals(id) || pending.multi!=multi || (!multi && !meta.equals(header))) {
                 return stopTransfer("Повторите отправку");
             }
@@ -270,7 +322,7 @@ class Transfer {
                 if(!atlasFrame(packet,part)){return stopTransfer("Ошибка атласа");}
             }else{
             var target=(tiled ? new Sheet(pending.lat0,pending.lon0,pending.radius) : pending) as Sheet;
-            if (!decode(packet.substring(part==0 ? at : at+21,null),part==0 ? 21 : 0,target,true)) {
+            if (!decode(packet.substring(part==0 ? at : at+21,null),part==0 ? 21 : 0,target)) {
                 return stopTransfer("Ошибка линий");
             }
             if(tiled){
@@ -310,30 +362,45 @@ class Transfer {
     function readTile(sheet,index){
         try{
             var packet=Application.Storage.getValue(key(sheet.bank,index));
-            var tile=new Sheet(sheet.lat0,sheet.lon0,sheet.radius);
-            if(packet!=null && sheet.multi){
-                tile.lat0=packet.substring(15,23).toNumber()-9000000;
-                tile.lon0=packet.substring(23,31).toNumber()-18000000;
-                if(packet.substring(36,37).equals("O")){tile.factor=packet.substring(31,36).toNumber();}
+            if(packet!=null){
+                var y=sheet.lat0;var x=sheet.lon0;var f=1;var compact=false;
+                if(sheet.multi){
+                    y=packet.substring(15,23).toNumber()-9000000;
+                    x=packet.substring(23,31).toNumber()-18000000;
+                    var kind=packet.substring(36,37);
+                    compact=kind.equals("E") || kind.equals("P") || kind.equals("K") || kind.equals("M");
+                    if(compact || kind.equals("O")){f=packet.substring(31,36).toNumber()%1000;}
+                }
+                var rows=lines(packet.toUtf8Array() as Array<Number>,sheet.multi ? 37 : 36,y,x,f,compact) as Array<Array<Number>>?;
+                if(rows!=null){
+                    if(sheet.multi){return rows;}
+                    // В T3 линии GPX лежат вместе с картой и уже находятся в памяти.
+                    var map=[] as Array<Array<Number>>;
+                    for(var i=0;i<rows.size();i+=1){if(rows[i][0]!=5){map.add(rows[i]);}}
+                    return map;
+                }
             }
-            if(packet!=null && decode(packet.substring(sheet.multi ? 37 : 36,null),0,tile,false)){return tile.paths;}
         }catch(e){}
         notice="Ошибка чтения";
         return [];
     }
 
+    // Объём последнего блока. Короткие блоки можно восстанавливать по нескольку за вызов.
+    var weight=0;
     function restoreStep() {
         try {
             var bank=restoringStage ? (slot==1 ? 2 : 1) : slot;
             if(!restoringStage && tileIndex!=null && pending!=null && pending.multi){
                 var boxes=tileIndex as Array<Array<Number>>;
                 while(indexAt<boxes.size() && boxes[indexAt][0]==nextPart && nextPart<total-1){
+                    if(boxes[indexAt][5]==3){pending.layered=true;}
                     pending.tiles.add(boxes[indexAt]);pending.stamps.add(boxes[indexAt][8]);hash=boxes[indexAt][6];
                     indexAt+=1;nextPart+=1;skipped+=1;
                 }
             }
             var packet=Application.Storage.getValue(key(bank,nextPart));
             if (packet==null) { stopTransfer("Неполная карта"); restoring=false;return true; }
+            weight=packet.length();
             if (accept(packet,true)) {
                 if(!restoringStage && staged>0){restoringStage=true;return false;}
                 restoring=false;return true;
@@ -350,7 +417,8 @@ class Sheet {
     var stamps as Array<Number> = [];
     var tiled=false;
     var multi=false;
-    var factor=1;
+    // Набор 0.11: есть сеть дорог страны и средний слой участков.
+    var layered=false;
     var country="";
     var areas as Array<Array> = [];
     var tracks as Array<Array> = [];

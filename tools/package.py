@@ -26,7 +26,7 @@ install = ["dist/TrailBridge.apk", *["dist/TrailBridge.prg" if d == "venu3" else
 
 
 def pack(entries, name):
-    out = dist / f"TrailBridge-0.9.0-{name}.zip"
+    out = dist / f"TrailBridge-0.11.0-{name}.zip"
     with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
         for key in entries:
             path = root / key

@@ -5,6 +5,46 @@ import kotlin.math.*
 data class Region(val lat:Double,val lon:Double,val km:Double)
 data class ParcelMap(val region:Region, val lines:List<Road>, val packets:List<String>, val omitted:Int, val names:List<MapLabel> = emptyList(), val ground:List<Road> = emptyList())
 
+/** Порядок важности: тропы и источники у маршрута, местные улицы в центре, затем остальное. */
+internal class Nearby(region:Region,tracks:List<DoubleArray>){
+    private val lat=region.lat;private val lon=region.lon;private val km=region.km
+    private val c=cos(Math.toRadians(lat))
+    private val cells=HashSet<Long>()
+    private fun cell(y:Int,x:Int)=y.toLong()*1000000+x
+    private fun row(y:Double)=floor((y-lat)*444).toInt()
+    private fun col(x:Double)=floor((x-lon)*444*c).toInt()
+    init{
+        for(a in tracks)for(i in a.indices step 2){
+            val prev=max(0,i-2)
+            val steps=max(1,max(abs(row(a[i])-row(a[prev])),abs(col(a[i+1])-col(a[prev+1]))))
+            for(j in 0..steps) {
+                val f=j.toDouble()/steps
+                val y=row(a[prev]*(1-f)+a[i]*f); val x=col(a[prev+1]*(1-f)+a[i+1]*f)
+                for(u in -1..1) for(v in -1..1) cells.add(cell(y+u,x+v))
+            }
+        }
+    }
+    fun priority(road:Road):Double {
+        val a=road.coords
+        var near=false;var d=Double.MAX_VALUE
+        for(i in a.indices step 2){
+            if(cell(row(a[i]),col(a[i+1])) in cells) near=true
+            d=min(d,max(abs(a[i]-lat),abs(a[i+1]-lon)*c))
+        }
+        val rank=when {
+            near && road.kind in listOf(4,6,8,9) -> 0
+            near -> 1
+            road.kind==2 -> 2
+            road.kind==4 || road.kind==6 -> 3
+            road.kind==1 -> 4
+            else -> 5
+        }
+        // Reserve the inner quarter for local streets before distant main roads.
+        if (!near && d*111.0 < km*0.25) return 2.0 + d*111.0/km + rank*0.01
+        return rank + 1.0 + d - (if (near) 1.0 else 0.0)
+    }
+}
+
 object BundleCodec {
     private const val CAP = 32
     private fun decimal(v:Int,n:Int) = v.toString().padStart(n,'0')
@@ -55,44 +95,11 @@ object BundleCodec {
         val selected=mutableListOf<Road>()
         val route=track?.segments.orEmpty().map{ Road(5,simplify(it,c,2.5)) }
         val cap=min(frameLimit,when(options?.detail){0->48;1->120;2->384;else->CAP})
-        val cells=HashSet<Long>()
-        fun cell(y:Int,x:Int)=y.toLong()*1000000+x
-        fun row(y:Double)=floor((y-lat)*444).toInt()
-        fun col(x:Double)=floor((x-lon)*444*c).toInt()
-        for (r in route + priorityTracks.flatMap{t->t.segments.map{Road(5,it)}}) {
-            val a=r.coords
-            for(i in a.indices step 2){
-                if (r in route) require(abs(a[i]-lat)*111 <= km+0.01 && abs(a[i+1]-lon)*111*c <= km+0.01) {
-                    "Маршрут выходит за границы. Выберите область по GPX или увеличьте радиус"
-                }
-                val prev=max(0,i-2)
-                val steps=max(1,max(abs(row(a[i])-row(a[prev])),abs(col(a[i+1])-col(a[prev+1]))))
-                for(j in 0..steps) {
-                    val f=j.toDouble()/steps
-                    val y=row(a[prev]*(1-f)+a[i]*f); val x=col(a[prev+1]*(1-f)+a[i+1]*f)
-                    for(u in -1..1) for(v in -1..1) cells.add(cell(y+u,x+v))
-                }
+        if(track!=null)for(a in track.segments)for(i in a.indices step 2)
+            require(abs(a[i]-lat)*111 <= km+0.01 && abs(a[i+1]-lon)*111*c <= km+0.01) {
+                "Маршрут выходит за границы. Выберите область по GPX или увеличьте радиус"
             }
-        }
-        fun priority(road:Road):Double {
-            val a=road.coords
-            var near=false;var d=Double.MAX_VALUE
-            for(i in a.indices step 2){
-                if(cell(row(a[i]),col(a[i+1])) in cells) near=true
-                d=min(d,max(abs(a[i]-lat),abs(a[i+1]-lon)*c))
-            }
-            val rank=when {
-                near && road.kind in listOf(4,6,8,9) -> 0
-                near -> 1
-                road.kind==2 -> 2
-                road.kind==4 || road.kind==6 -> 3
-                road.kind==1 -> 4
-                else -> 5
-            }
-            // Reserve the inner quarter for local streets before distant main roads.
-            if (!near && d*111.0 < km*0.25) return 2.0 + d*111.0/km + rank*0.01
-            return rank + 1.0 + d - (if (near) 1.0 else 0.0)
-        }
+        val near=Nearby(region,route.map{it.coords}+priorityTracks.flatMap{it.segments})
         fun append(r:Road):Boolean {
             val a=r.coords
             var start=0
@@ -123,7 +130,7 @@ object BundleCodec {
         val tiles=linkedMapOf<Long,MutableList<Road>>()
         val fills=HashMap<Long,Int>()
         var framesUsed=if(route.isEmpty())0 else bodies.size
-        for((road,score) in roads.map{it to priority(it)}.sortedBy{it.second}) {
+        for((road,score) in roads.map{it to near.priority(it)}.sortedBy{it.second}) {
             if(bodies.size==cap && bodies.last().length>705){omitted++;continue}
             val eps=when(options?.detail){0->8.0;1->3.0;2->1.2;else->if(score<2) 3.0 else max(4.0,km*1.5)}
             val line=Road(road.kind,simplify(road.coords,c,eps))
