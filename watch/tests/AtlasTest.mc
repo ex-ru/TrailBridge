@@ -18,6 +18,7 @@ function testAtlas(logger as Test.Logger) as Boolean {
     }
     var store=new Transfer();store.start();while(store.restoring){store.restoreStep();}
     var sheet=store.saved;
+    Test.assert(store.progress().equals(""));
     Test.assert(sheet!=null && sheet.multi && sheet.country.equals("Кипр"));
     Test.assert(sheet.areas.size()==2 && sheet.tracks.size()==2 && sheet.labels.size()>0);
     var view=new TrailView(store);
@@ -29,13 +30,26 @@ function testAtlas(logger as Test.Logger) as Boolean {
     panel.tap(135);Test.assert(panel.page==0 && view.lon<3300000);
     var bitmap=Graphics.createBufferedBitmap({:width=>Toybox.System.getDeviceSettings().screenWidth,:height=>Toybox.System.getDeviceSettings().screenHeight}).get() as Graphics.BufferedBitmap;
     var dc=bitmap.getDc();
-    view.scale=200.0;
+    var now=0;
+    Test.assert(sheet.layered);
+    // Обзор страны: только крупные линии, без участков.
+    view.scale=40000.0;
     view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     var coarse=view.tileReads;
-    Test.assert(coarse<=27 && view.groundCount==0);
+    Test.assert(coarse>0 && coarse<=27 && view.groundCount==0);
+    // Средние масштабы: линии есть на каждом шаге, а чтений немного.
+    var steps=[20480.0,10240.0,5120.0,2560.0,1280.0,640.0,320.0];
+    for(var i=0;i<steps.size();i+=1){
+        var was=view.tileReads;var drawn=view.lineCount;now=Toybox.System.getTimer();
+        view.scale=steps[i];
+        view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+        logger.debug("scale="+steps[i]+" reads="+(view.tileReads-was)+" points="+(view.lineCount-drawn)+" ms="+(Toybox.System.getTimer()-now));
+        Test.assert(view.lineCount>drawn && view.tileReads-was<=60);
+    }
+    coarse=view.lineCount;
     view.scale=160.0;
     view.onUpdate(dc);
-    Test.assert(view.pendingDraw || view.tileReads>coarse);
+    Test.assert(view.pendingDraw || view.lineCount>coarse);
     view.pan(8,6);view.onUpdate(dc);
     while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.reusedPixels>190000.0*view.width*view.width/(454*454));
@@ -47,7 +61,7 @@ function testAtlas(logger as Test.Logger) as Boolean {
     view.pan(10,8);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.reusedPixels>190000.0*view.width*view.width/(454*454));
     logger.debug("T4 small pan disk="+(view.tileReads-before)+" hits="+view.cacheHits);
-    var disk=view.tileReads;var now=Toybox.System.getTimer();
+    var disk=view.tileReads;now=Toybox.System.getTimer();
     view.zoom(0.5);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     logger.debug("T4 zoom disk="+(view.tileReads-disk)+" ms="+(Toybox.System.getTimer()-now));
     Test.assert(view.tileReads==disk);
@@ -70,16 +84,16 @@ function testAtlas(logger as Test.Logger) as Boolean {
             view.setFix(3477888,3243682);
             view.onUpdate(dc);
             Test.assert(view.reusedPixels>150000.0*view.width*view.width/(454*454) && view.pendingDraw && view.showingPrevious);
-            var steps=0;
-            while(view.pendingDraw && steps<80){
-                steps+=1;
-                view.direction=0.6+0.03*steps;
-                view.setFix(3477888+steps*2,3243682+steps*2);
+            var moves=0;
+            while(view.pendingDraw && moves<80){
+                moves+=1;
+                view.direction=0.6+0.03*moves;
+                view.setFix(3477888+moves*2,3243682+moves*2);
                 view.onUpdate(dc);
                 Test.assert(view.paintCount==oldPaint+1 && view.scale==expected);
                 Test.assert(view.showingPrevious==view.pendingDraw);
             }
-            Test.assert(!view.pendingDraw && steps>0);
+            Test.assert(!view.pendingDraw && moves>0);
             view.direction=1.3;
             view.setFix(3477910,3243710);
             view.onUpdate(dc);
@@ -88,14 +102,17 @@ function testAtlas(logger as Test.Logger) as Boolean {
                 Test.assert(view.showingPrevious);
                 view.onUpdate(dc);
             }
-            logger.debug("moving scale="+expected+" rotate="+mode+" steps="+steps+" reads="+(view.tileReads-oldReads));
+            logger.debug("moving scale="+expected+" rotate="+mode+" steps="+moves+" reads="+(view.tileReads-oldReads));
         }
     }
     panel.rotate=false;view.direction=null;
     view.overview();view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.scale>80000 && view.labelsDrawn>0);
     view.gps=true;view.follow=true;view.quality=4;
-    view.setFix(3517000,3336000);Test.assert(!view.localDetail && view.scale>=10000);
+    view.setFix(3517000,3336000);Test.assert(!view.localDetail && view.scale==5120.0);
+    // Выбранный кнопкой масштаб не сбрасывается при слежении.
+    view.zoom(0.5);view.setFix(3517010,3336010);Test.assert(view.follow && view.scale==2560.0);
+    view.manual=false;view.setFix(3517000,3336000);Test.assert(view.scale==5120.0);
     view.setFix(3468500,3304500);view.onUpdate(dc);
     while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.lon==3304500 && view.localDetail && view.scale<200 && view.labelsDrawn>0);
@@ -115,7 +132,10 @@ function testAtlas(logger as Test.Logger) as Boolean {
     var beforeId=store.version;
     var head=WatchUi.loadResource(ids[0]) as Array<String>;
     Test.assert(!store.accept(head[0],false));
-    Test.assert(!store.accept(head[2],false));
+    Test.assert(!store.accept(head[0],false) && store.failure.equals(""));
+    Test.assert(!store.accept(head[2],false) && store.failure.equals("Повторите отправку"));
+    Test.assert(!store.accept("T49999999"+head[2].substring(9,null),false) && store.failure.equals("Повторите отправку"));
+    Test.assert(store.offset(head[0].substring(2,9)).equals("R"+head[0].substring(2,9)+"1"));
     Test.assert(store.version.equals(beforeId) && store.saved==sheet);
     var restored=new Transfer();restored.start();while(restored.restoring){restored.restoreStep();}
     Test.assert(restored.version.equals(beforeId) && restored.offset(beforeId).equals("R"+beforeId+"1"));

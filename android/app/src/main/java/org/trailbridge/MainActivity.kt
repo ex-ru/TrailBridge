@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -32,14 +33,24 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 class MainActivity:ComponentActivity(){
-    private lateinit var lib:Library
-    private lateinit var bridge:Bridge
+    private val app get()=application as TrailApp
+    private val lib get()=app.lib
+    private val bridge get()=app.bridge
+    private val saved get()=app.saved
+    private val composer get()=app.composer
+    private val follow:()->Unit={
+        root.keepScreenOn=bridge.busy
+        watch.text=bridge.devices.firstOrNull()?.let{"●  "+it.friendlyName} ?: "○  Нет часов"
+        if(shown){if(bridge.busy && syncText!=null)tick() else render()}
+    }
+    private lateinit var root:LinearLayout
     private lateinit var body:LinearLayout
     private lateinit var nav:LinearLayout
     private lateinit var action:LinearLayout
     private var syncText:TextView?=null
     private var syncBar:ProgressBar?=null
     private lateinit var scroll:ScrollView
+    private val notify=registerForActivityResult(ActivityResultContracts.RequestPermission()){}
     private lateinit var watch:TextView
     private val worker=Executors.newSingleThreadExecutor()
     private val ui=Handler(Looper.getMainLooper())
@@ -169,8 +180,7 @@ class MainActivity:ComponentActivity(){
 
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
-        lib=Library(this)
-        val root=column().apply{setBackgroundColor(dark)}
+        root=column().apply{setBackgroundColor(dark)}
         ViewCompat.setOnApplyWindowInsetsListener(root){v,ins->
             val p=ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(p.left,p.top,p.right,p.bottom);ins
@@ -193,31 +203,27 @@ class MainActivity:ComponentActivity(){
         nav=row().apply{setPadding(dp(14),dp(8),dp(14),dp(10));setBackgroundColor(Color.rgb(17,37,34))}
         root.put(nav,72)
         setContentView(root)
-        bridge=Bridge(this){
-            root.keepScreenOn=bridge.busy
-            watch.text=bridge.devices.firstOrNull()?.let{"●  "+it.friendlyName} ?: "○  Нет часов"
-            if(shown){if(bridge.busy && syncText!=null)tick() else render()}
-        }
         val back=onBackPressedDispatcher.addCallback(this,false){setPage(0)}
         leave={back.isEnabled=it}
         val prefs=lib.prefs
         progress=prefs.getString("lastDownload","").orEmpty().takeIf{it.startsWith("Ошибка")}.orEmpty()
-        options=MapOptions(prefs.getInt("corridor",1000),prefs.getInt("detail",1),
-            prefs.getStringSet("layers",null)?.map{it.toInt()}?.toSet() ?: MapOptions().layers,prefs.getBoolean("along",true))
+        options=composer.options()
         currentMap=lib.all(lib.maps).firstOrNull{it.name==prefs.getString("map",null)}
         val selected=lib.all(lib.routes).firstOrNull{it.name==prefs.getString("route",null)}
         val saved=prefs.getString("area",null)?.split(",")?.mapNotNull{it.toDoubleOrNull()}
         if(saved?.size==3)area=Region(saved[0],saved[1],saved[2])
         page=savedInstanceState?.getInt("page") ?: 0
         render()
-        bridge.init()
+        bridge.watch(follow)
+        app.changed={dropPack();if(shown)render()}
+        bridge.init();app.follow();follow()
         currentMap?.let{loadOverview(it)}
         if(selected!=null)loadTrack(selected,false)
     }
     override fun onSaveInstanceState(outState:Bundle){outState.putInt("page",page);super.onSaveInstanceState(outState)}
     override fun onStart(){super.onStart();shown=true;render();poll.run()}
     override fun onStop(){shown=false;ui.removeCallbacks(poll);super.onStop()}
-    override fun onDestroy(){browser?.dismiss();bridge.close();worker.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy()}
+    override fun onDestroy(){browser?.dismiss();bridge.unwatch(follow);app.changed={};worker.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy()}
     private val poll=object:Runnable{
         override fun run(){
             if(!shown)return
@@ -375,18 +381,19 @@ class MainActivity:ComponentActivity(){
         body.put(card(lib.label(f),"Обзор всей страны входит всегда"){chooseMap()},gap=8)
 
         section("2 · МЕСТА И МАРШРУТЫ")
-        val areas=saved.all(f)
-        val keys=picks(f)
-        for(a in areas)body.put(check(a.title(),"Участок · %.1f км · ".format(a.region.km)+status(a.syncKey()),a.syncKey() in keys,
-            {areaMenu(it,f,a)}){pick(f,a.syncKey(),it)},gap=8)
-        for(r in routesHere)body.put(check(lib.label(r.file),"Маршрут · %.1f км · ".format(r.track.km)+status(r.file.name),r.file.name in keys,
-            {routeMenu(it,r.file)}){pick(f,r.file.name,it)},gap=8)
-        if(scanning)body.put(label("Ищем маршруты на этой карте…",13,muted),gap=8)
-        else if(areas.isEmpty())body.put(label("Добавьте участок, чтобы видеть на часах тропы и улицы. Без него останется обзор страны.",14,muted),gap=8)
+        body.put(label("Галочка означает «держать на часах». Изменения уйдут кнопкой «Отправить на часы».",13,muted),gap=4)
+        contents(f)
+        if(!scanning && saved.all(f).isEmpty())body.put(label("Добавьте участок, чтобы видеть на часах тропы и улицы. Без него останется обзор страны.",14,muted),gap=8)
         val add=row()
         add.put(button("＋ Участок"){pickCenter(f)},50,weight=1f)
         add.put(button("＋ Маршрут GPX"){browse(false)},50,8,1f)
         body.put(add,gap=8)
+
+        body.put(CheckBox(this).apply{
+            text=twoLines("Догружать участки по запросу часов","Приблизите на часах место без подробностей, и телефон сам пришлёт участок ±2 км. Нужны связь с телефоном и открытый TrailBridge на часах, во время записи похода не работает")
+            setTextColor(ink);background=round(tile,15);setPadding(dp(8),dp(8),dp(12),dp(8));isChecked=app.auto
+            setOnCheckedChangeListener{_,on->if(on)askNotify();app.auto=on}
+        },gap=8)
 
         section("3 · ПОДРОБНОСТЬ")
         val group=RadioGroup(this).apply{background=round(tile,15);setPadding(dp(10),dp(6),dp(10),dp(6))}
@@ -403,6 +410,18 @@ class MainActivity:ComponentActivity(){
         }
         body.put(group,gap=8)
         body.put(button("Слои карты · "+options.layers.size){settings()},48,8)
+    }
+    private fun contents(f:File){
+        val keys=picks(f)
+        for(a in saved.all(f)){
+            val on=a.syncKey() in keys
+            body.put(check(a.title(),"Участок ±%.1f км\n".format(a.region.km)+status(a.syncKey(),on),on,{areaMenu(it,f,a)}){pick(f,a.syncKey(),it)},gap=8)
+        }
+        for(r in routesHere){
+            val on=r.file.name in keys
+            body.put(check(lib.label(r.file),"Маршрут GPX %.1f км\n".format(r.track.km)+status(r.file.name,on),on,{routeMenu(it,r.file)}){pick(f,r.file.name,it)},gap=8)
+        }
+        if(scanning)body.put(label("Ищем маршруты на этой карте…",13,muted),gap=8)
     }
     private fun welcome(){
         body.put(label("Карта для часов",28,ink,true))
@@ -451,24 +470,28 @@ class MainActivity:ComponentActivity(){
         val f=currentMap
         val p=preview
         when{
-            task || (queued && page==0)->{
+            task || queued->{
                 action.put(label(if(task)note else "Ищем маршруты на карте…",15,green,true));action.put(bar(),gap=6)
             }
             bridge.busy->{
                 syncText=label("",15,green,true).also{action.put(it)}
                 syncBar=bar().also{action.put(it,gap=6)}
-                action.put(label("Не закрывайте TrailBridge на телефоне и часах",13,muted),gap=4)
+                action.put(label("Телефон можно убрать. Если часы закроют TrailBridge, откройте его снова: передача продолжится с того же места",13,muted),gap=4)
                 action.put(button("Прервать"){bridge.cancel()},48,8)
                 tick()
             }
-            page!=0 || (f==null && currentTrack==null)->{}
+            (f==null && currentTrack==null)->{}
             p==null->{
                 if(f==null)action.put(button("Подготовить только линию"){prepare()},52)
                 else{
                     val keys=picks(f)
                     val n=saved.all(f).count{it.syncKey() in keys};val m=routesHere.count{it.file.name in keys}
-                    action.put(label("Обзор страны  ·  участков: $n  ·  маршрутов: $m",13,muted))
-                    action.put(button("Собрать карту",true){build()},52,8)
+                    val delta=difference(f)
+                    action.put(label("Обзор страны  ·  участков: $n  ·  маршрутов: $m"+if(delta.isEmpty())"" else "\n"+delta,13,muted))
+                    val pair=row()
+                    pair.put(button("Отправить на часы",true){build(true)},52,weight=1.7f)
+                    pair.put(button("Просмотр"){build()},52,8,1f)
+                    action.put(pair,gap=8)
                 }
             }
             else->{
@@ -502,14 +525,13 @@ class MainActivity:ComponentActivity(){
         }
     }
 
-    /** Отмеченное для страны. До первого выбора берём состав часов, иначе сохранённые участки. */
-    private fun picks(file:File):Set<String> = lib.prefs.getStringSet("chosen/"+file.name,null)
-        ?: bridge.confirmed?.takeIf{it.has(file.name)}?.items?.map{it.key}?.filter{it!=file.name}?.toSet()
-        ?: saved.all(file).take(12).map{it.syncKey()}.toSet()
+    private fun picks(file:File)=composer.picks(file,bridge.confirmed)
     private fun pick(file:File,key:String,on:Boolean){
         val next=if(on)picks(file)+key else picks(file)-key
-        lib.prefs.edit().putStringSet("chosen/"+file.name,next).apply()
-        if(file==currentMap)changed()
+        composer.choose(file,next)
+        if(file==currentMap)dropPack()
+        // Галочка меняет подпись строки, поэтому перерисовываем после её анимации.
+        body.post{if(!isDestroyed)render()}
     }
     private fun dropPack(){preview=null;prepared=emptyList();bridge.clearTransferResult()}
     private fun changed(){
@@ -522,22 +544,17 @@ class MainActivity:ComponentActivity(){
         if(file!=null){currentTrack=null;track=null;loadOverview(file)}
         save()
     }
-    private fun build(){
+    private fun build(deliver:Boolean=false){
         val file=currentMap ?: return
-        if(scanning){queued=true;foot();return}
+        if(scanning){queued=true;direct=deliver;foot();return}
         val keys=picks(file)
-        val items=saved.all(file).filter{it.syncKey() in keys}
-        val chosen=routesHere.filter{it.file.name in keys}
-        if(items.size>12 || chosen.size>12){announce("Оставьте до 12 участков и 12 маршрутов");return}
-        val tracks=chosen.map{it.track.copy(name=lib.label(it.file))}
-        val linked=routesHere.associate{it.file.name to it.track}
+        val routes=routesHere
         val setup=options
-        job("Собираем карту для часов…",{WatchAtlas.build(file,lib.label(file),items,tracks,setup,linked)}){pack->
-            prepared=listOf(Entry(file.name,"Карта · "+lib.label(file)))+
-                items.map{Entry(it.syncKey(),"Участок · "+it.title())}+
-                chosen.map{Entry(it.file.name,"GPX · "+lib.label(it.file))}
+        job("Собираем карту для часов…",{composer.build(file,keys,routes,setup)}){pack->
+            prepared=pack.set.items
             bridge.clearTransferResult()
-            preview=pack;setPage(0)
+            preview=pack.map
+            if(deliver)ui.post{if(!isDestroyed)send(pack.map)} else setPage(0)
         }
     }
     private fun settings(){
@@ -572,19 +589,14 @@ class MainActivity:ComponentActivity(){
     }
 
     private var browser:android.app.Dialog?=null
-    private val saved by lazy{SavedAreas(lib)}
     private var baseFile:File?=null
     private var baseMap:Pair<Region,List<Road>>?=null
     private var routesHere=emptyList<MapRoute>()
     private var scanned=""
     private var scanning=false
     private var queued=false
-    private fun routesOn(file:File):List<MapRoute>{
-        val bounds=Atlas.bounds(file)
-        return lib.all(lib.routes).mapNotNull{f->
-            runCatching{lib.readTrack(f)}.getOrNull()?.takeIf{it.onMap(bounds)}?.let{MapRoute(f,it)}
-        }
-    }
+    private var direct=false
+    private fun routesOn(file:File)=composer.routesOn(file)
     private fun loadOverview(file:File){
         val key=file.name+lib.all(lib.routes).joinToString{it.name}
         if(scanned==key)return
@@ -594,7 +606,7 @@ class MainActivity:ComponentActivity(){
         worker.execute{
             val outline=known ?: runCatching{Atlas.outline(file)}.getOrNull()
             val found=runCatching{routesOn(file)}.getOrDefault(emptyList())
-            ui.post{if(!isDestroyed && scanned==key){baseMap=outline;routesHere=found;scanning=false;if(page==0)render();if(queued){queued=false;build()}}}
+            ui.post{if(!isDestroyed && scanned==key){baseMap=outline;routesHere=found;scanning=false;render();if(queued){queued=false;build(direct)}}}
         }
     }
     private fun editArea(file:File,item:SavedArea,suggested:String="",done:(SavedArea)->Unit){
@@ -748,11 +760,7 @@ class MainActivity:ComponentActivity(){
                 val item=areas.find{it.region==chosen} ?: SavedArea(chosen,"")
                 save.isEnabled=false
                 worker.execute{
-                    // Подсказываем крупнейший населённый пункт внутри квадрата, иначе ближайший рядом.
-                    val place=runCatching{
-                        (MapNames.read(file,chosen,true).firstOrNull() ?: MapNames.read(file,chosen.copy(km=chosen.km*3),true)
-                            .minByOrNull{hypot(it.lat-chosen.lat,(it.lon-chosen.lon)*cos(Math.toRadians(chosen.lat)))})?.text
-                    }.getOrNull().orEmpty()
+                    val place=composer.place(file,chosen)
                     ui.post{
                         if(isDestroyed || !dialog.isShowing)return@post
                         save.isEnabled=true
@@ -769,10 +777,31 @@ class MainActivity:ComponentActivity(){
         }
     }
     private var prepared=emptyList<Entry>()
-    private fun status(key:String)=when{
-        bridge.pending?.has(key)==true->"ждёт передачи"
-        bridge.confirmed?.has(key)==true->"на часах"
-        else->"только в телефоне"
+    /** Где лежит карта, участок или маршрут и что с ним будет после отправки. */
+    private fun status(key:String,on:Boolean?=null):String{
+        val there=bridge.confirmed?.has(key)==true
+        return when{
+            bridge.pending?.has(key)==true && !there->if(bridge.busy)"● передаётся на часы" else "◐ передача не закончена"
+            there && on==false->"● на часах · будет убран при отправке"
+            there->"● в телефоне и на часах"
+            on==true->"○ пока в телефоне · попадёт на часы при отправке"
+            else->"○ только в телефоне"
+        }
+    }
+    private fun askNotify(){
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+    private fun outdated()=bridge.confirmed?.frames?.let{f->f.first().startsWith("T4") && f.any{it[36]=='A' || it[36]=='C'} && f.none{it[36]=='K'}}==true
+    private fun difference(file:File):String{
+        val now=bridge.confirmed ?: return "На часы ещё ничего не отправляли"
+        if(!now.has(file.name))return if(now.items.isEmpty())"На часах пока нет карт" else "На часах сейчас другая карта, эта её заменит"
+        if(outdated())return "На часах карта старого формата. Отправьте её заново, чтобы средние масштабы стали подробными"
+        val here=saved.all(file).map{it.syncKey()}+routesHere.map{it.file.name}
+        val want=picks(file).filter{it in here}.toSet()
+        val have=now.items.map{it.key}.toSet()-file.name
+        val plus=(want-have).size;val minus=if(scanning)0 else (have-want).size
+        return if(plus+minus==0)"Состав на часах совпадает" else "Изменится на часах: "+listOfNotNull("добавится $plus".takeIf{plus>0},"уберётся $minus".takeIf{minus>0}).joinToString(", ")
     }
     private fun send(p:ParcelMap)=submit(SyncSet(prepared,p.packets))
     private fun submit(set:SyncSet,locked:Boolean=false){
@@ -795,8 +824,11 @@ class MainActivity:ComponentActivity(){
         }
         val replace=if(bridge.pending!=null && bridge.pending!=set)" Незавершённая передача будет отменена." else ""
         AlertDialog.Builder(this).setTitle("Отправить на "+device.friendlyName+"?")
-            .setMessage(warning+replace+"\n\nОткройте TrailBridge на часах и держите открытым до конца передачи.")
-            .setPositiveButton("Отправить"){_,_->bridge.send(device,set);render()}
+            .setMessage(warning+replace+"\n\nОткройте TrailBridge на часах из списка приложений. Если связь прервётся, передача продолжится с того же места.")
+            .setPositiveButton("Отправить"){_,_->
+                askNotify()
+                bridge.send(device,set);render()
+            }
             .setNegativeButton("Отмена",null).show()
     }
     private fun removeWatch(key:String){
@@ -854,31 +886,42 @@ class MainActivity:ComponentActivity(){
 
     private fun routes(){
         body.put(label("Маршруты",28,ink,true))
-        body.put(label("Нажмите на маршрут, чтобы взять его на часы",14,muted),gap=5)
+        body.put(label("Отметьте маршруты, которые нужны на часах",14,muted),gap=5)
         notices()
         body.put(button("＋ Импортировать GPX",true){browse(false)},54,16)
         val files=lib.all(lib.routes)
         section("В ТЕЛЕФОНЕ · ${files.size}")
         if(files.isEmpty())body.put(label("Здесь появятся GPX и пешие пути, проложенные по карте.",15,muted),gap=12)
-        val keys=currentMap?.let{picks(it)}.orEmpty()
-        for(file in files)body.put(card(lib.label(file),status(file.name).replaceFirstChar{it.uppercase()},currentTrack==file || file.name in keys,{routeMenu(it,file)}){loadTrack(file)},gap=8)
+        val f=currentMap
+        val keys=f?.let{picks(it)}.orEmpty()
+        for(file in files){
+            val here=routesHere.any{it.file==file}
+            val on=file.name in keys
+            body.put(if(f!=null && here)check(lib.label(file),status(file.name,on),on,{routeMenu(it,file)}){pick(f,file.name,it)}
+                else card(lib.label(file),status(file.name),currentTrack==file,{routeMenu(it,file)}){loadTrack(file)},gap=8)
+        }
     }
     private fun maps(){
         body.put(label("Карты",28,ink,true))
-        body.put(label("Скачанные карты работают без интернета",14,muted),gap=5)
+        body.put(label("Карта страны хранится в телефоне. На часы уходят её обзор и отмеченные участки с маршрутами. Одновременно на часах помещается одна страна.",14,muted),gap=5)
         body.put(button("Скачать страну",true){catalogue()},54,16)
         notices()
         val files=lib.all(lib.maps)
         section("В ТЕЛЕФОНЕ · ${files.size}")
-        for(f in files)body.put(card(lib.label(f),"%.1f МБ · участков: %d · ".format(f.length()/1048576.0,saved.all(f).size)+status(f.name),f==currentMap,{
-            menu(it,"Открыть карту" to {pickCenter(f)},onWatch(f.name),"Удалить с телефона" to {removeFile(f,true)})
-        }){useMap(f);setPage(0)},gap=8)
+        for(f in files){
+            body.put(card(lib.label(f),"%.1f МБ · участков: %d\n".format(f.length()/1048576.0,saved.all(f).size)+status(f.name),f==currentMap,{
+                menu(it,"Открыть карту" to {pickCenter(f)},"Отправить на часы" to {useMap(f);render();build(true)},onWatch(f.name),"Удалить с телефона" to {removeFile(f,true)})
+            }){useMap(f);render()},gap=8)
+            if(f==currentMap)contents(f)
+        }
         section("НА ЧАСАХ")
         val set=bridge.confirmed
         if(set==null || set.items.isEmpty())body.put(label("Состав появится после первой синхронизации.",14,muted),gap=8)
         else{
-            body.put(label("По последней синхронизации",13,muted),gap=4)
-            for(item in set.items)body.put(card(item.title,"",menu={menu(it,onWatch(item.key))}){},gap=8)
+            val live=bridge.reported
+            body.put(label(if(live==null)"По последней отправке" else if(live==set.id)"Часы подтвердили этот набор" else "Часы сообщили о другом наборе. Отправьте карту заново",13,if(live==null || live==set.id)muted else orange),gap=4)
+            val local=files.map{it.name}+lib.all(lib.routes).map{it.name}+files.flatMap{saved.all(it)}.map{it.syncKey()}
+            for(item in set.items)body.put(card(item.title,if(item.key in local)"" else "Только на часах: в телефоне уже удалено",menu={menu(it,onWatch(item.key))}){},gap=8)
         }
         section("ЕЩЁ")
         body.put(button("Открыть файл .map"){browse(true)},50,8)

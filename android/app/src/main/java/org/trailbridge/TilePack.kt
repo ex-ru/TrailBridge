@@ -6,7 +6,7 @@ import kotlin.math.*
 internal class Trace(val kind:Int,val at:IntArray){val size get()=at.size/2}
 
 /**
- * Компактные кадры T4: E — подробная карта, P — обзор.
+ * Компактные кадры T4: E — подробная карта, M — средний масштаб участка, K — дороги страны, P — обзор.
  * Кадр покрывает небольшой участок, поэтому для одного экрана часы читают всего несколько кадров.
  * Точки отсчитываются от угла кадра: два символа на координату вместо трёх.
  */
@@ -132,11 +132,11 @@ internal object TilePack {
         flush()
     }
 
-    fun encode(group:List<Trace>,mark:Char):String=buildString{
+    fun encode(group:List<Trace>,mark:Char,level:Int=0):String=buildString{
         val y=group.minOf{low(it,0)};val x=group.minOf{low(it,1)}
         val span=max(group.maxOf{high(it,0)}-y,group.maxOf{high(it,1)}-x)
         val factor=max(1,ceil(span/SPAN.toDouble()).toInt())
-        append(number(y+9000000,8)).append(number(x+18000000,8)).append(number(factor,5)).append(mark)
+        append(number(y+9000000,8)).append(number(x+18000000,8)).append(number(level*1000+factor,5)).append(mark)
         fun code(v:Int){val n=(v+factor/2)/factor;append((48+(n shr 6)).toChar()).append((48+(n and 63)).toChar())}
         // Линии одного вида идут подряд: часам не нужно переключать цвет и толщину для каждой.
         for(t in group.sortedBy{order[it.kind]}){
@@ -164,24 +164,62 @@ internal object TilePack {
             }
             return split(joined,cos,factor)
         }
-        var good=0;var best=groups(ranked.size)
-        if(best.size<=cap)good=ranked.size else{
-            var bad=ranked.size
-            best=emptyList()
-            while(bad-good>max(1,ranked.size/200)){
-                val n=(good+bad)/2
-                val attempt=groups(n)
-                if(attempt.size<=cap){good=n;best=attempt}else bad=n
-            }
-        }
+        val (good,best)=fit(ranked.size,cap,::groups)
         return Pack(best.map{encode(it,'E')},best.flatten().map(::road),ranked.size-good)
     }
-    fun overview(lines:List<Road>,cos:Double,cap:Int):List<String>{
-        var take=lines
-        while(true){
-            val groups=split(join(take.mapNotNull(::trace)),cos,9000)
-            if(groups.size<=cap)return groups.map{encode(it,'P')}
-            take=take.subList(0,take.size*9/10)
+    private fun length(a:DoubleArray,cos:Double)=(2 until a.size step 2).sumOf{hypot(a[it]-a[it-2],(a[it+1]-a[it-1])*cos)}*111195
+
+    /**
+     * Слой страны из [graded], см. Atlas.network. Точность снижаем постепенно, потом убираем реки
+     * и только в крайнем случае местные дороги: иначе сеть распадается на куски.
+     */
+    fun country(graded:List<Road>,cos:Double,km:Double,cap:Int,mark:Char,precision:List<Double>):List<String>{
+        val lines=join(graded.mapNotNull(::trace)).map(::road).map{it to length(it.coords,cos)}
+        val unit=if(mark=='P')max(0.1,km/110) else max(1.0,km/110)
+        val factor=ceil(km/25).toInt().coerceIn(1,50).let{if(mark=='P')min(200,it*8) else it}
+        fun groups(part:List<Pair<Road,Double>>,eps:Double)=split(part.mapNotNull{(line,_)->
+            trace(Road(if(line.kind==1 || line.kind==4)1 else 2,BundleCodec.simplify(line.coords,cos,eps*unit)))
+        },cos,factor)
+        val rivers=lines.filter{it.first.kind!=4 || it.second>=8000*unit}
+        val dry=lines.filter{it.first.kind!=4}
+        for(eps in precision)for(part in listOf(lines,rivers,dry)){
+            // Реки не должны отнимать точность у дорог: сначала короче список, потом грубее линии.
+            val attempt=groups(part,eps)
+            if(attempt.size<=cap)return attempt.map{encode(it,mark)}
         }
+        val ranked=dry.sortedWith(compareBy<Pair<Road,Double>>{it.first.kind}.thenByDescending{it.second})
+        return fit(ranked.size,cap){groups(ranked.subList(0,it),precision.last())}.second.map{encode(it,mark)}
+    }
+
+    /**
+     * Участок для масштабов от 640 м до 5 км. Кадры делятся на уровни: чем мельче масштаб, тем меньше уровней читают часы.
+     * 1 — главные дороги, вода и длинные тропы, 2 — улицы и тропы, 3 — короткие проезды и точки.
+     */
+    fun middle(roads:List<Road>,cos:Double,cap:Int):List<String>{
+        val joined=join(roads.filter{it.kind!=7 && it.kind!=5}.mapNotNull(::trace)).map(::road)
+        // Улицы важнее ручьёв: длина воды идёт с меньшим весом.
+        val ranked=joined.map{it to when(it.kind){2,8->1e9;9->300.0;1->length(it.coords,cos)*0.3;4,6->length(it.coords,cos)*0.8;else->length(it.coords,cos)}}
+            .filter{it.second>=80}.sortedByDescending{it.second}
+        val lines=ranked.mapNotNull{(line,weight)->
+            val level=if(line.kind>=8)3 else if(line.kind==2 || weight>=(if(line.kind==1)300 else 1200))1 else if(weight>=300)2 else 3
+            trace(if(line.kind>=8)line else Road(line.kind,BundleCodec.simplify(line.coords,cos,if(level==1)10.0 else 7.0)))?.let{it to level}
+        }
+        fun groups(n:Int)=(1..3).associateWith{level->split(lines.subList(0,n).filter{it.second==level}.map{it.first},cos,4)}
+        val take=fit(lines.size,cap){n->groups(n).values.flatten()}.first
+        return groups(take).flatMap{(l,parts)->parts.map{encode(it,'M',l)}}
+    }
+
+    // Наибольшее начало списка, которое помещается в [cap] кадров.
+    private fun fit(size:Int,cap:Int,groups:(Int)->List<List<Trace>>):Pair<Int,List<List<Trace>>>{
+        val all=groups(size)
+        if(all.size<=cap)return size to all
+        var good=0;var bad=size
+        var best=emptyList<List<Trace>>()
+        while(bad-good>max(1,size/200)){
+            val n=(good+bad)/2
+            val attempt=groups(n)
+            if(attempt.size<=cap){good=n;best=attempt}else bad=n
+        }
+        return good to best
     }
 }

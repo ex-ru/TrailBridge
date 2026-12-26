@@ -57,7 +57,7 @@ Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Mu
 
 ## Maps and routes
 
-This section describes version 0.10.0 built from source. In release 0.9.0 the same actions are on different screens.
+This section describes version 0.11.0 built from source. In release 0.9.0 the same actions are on different screens.
 
 The phone app has three tabs: **На часы** (To watch), **Маршруты** (Routes) and **Карты** (Maps). The first tab walks you through the preparation.
 
@@ -65,19 +65,25 @@ The phone app has three tabs: **На часы** (To watch), **Маршруты**
 2. **Места и маршруты (Places and routes)**. Tick the areas and GPX tracks you want on the watch. Tracks with at least one point inside the map bounds are listed. **＋ Участок** (Area) opens the map: zoom in, set the square with the slider and tap **Добавить этот участок** (Add this area). The app suggests the name of the largest place inside the square, or the nearest one. Areas use data from the country file, so no further download is needed.
 3. **Подробность (Detail)**. **Экономная** (Economy) transfers faster, **Подробная** (Detailed) keeps more small trails and bends. The middle setting suits most trips. **Слои карты** (Map layers) turns off road and object types you do not need.
 
+Each area and track shows where it is: on the phone and the watch, on the phone only, to be added on the next send, or to be removed on the next send. A tick means “keep on the watch”. Changes take effect after you tap **Отправить на часы** (Send to watch).
+
+The country overview on the watch includes the main road network, so you can find your way outside the areas too. Inside an area, local roads and main trails appear at medium scales, and full detail appears as you zoom in. Labels and small objects are hidden on purpose at wide scales.
+
 The **⋮** menu next to an area or a track shows it on the map, renames it, or removes it from the watch or the phone. The detailed layer appears when the scale bar reads less than 100 m. On the watch it requires a synced area.
 
 To plan a walk yourself, open the map with **＋ Участок**, tap **Пеший путь** (Walking route) and pick the start and finish. The phone saves the route. Check trail access and watch coverage before setting out.
 
 ## Sync
 
-Tap **Собрать карту** (Build map), check the preview and tap **Отправить на часы** (Send to watch). The ticks define the final contents: anything unticked is removed from the watch, and the app lists it before sending. The phone compares the data with the watch and sends only changed parts. Changing layers, area size or detail causes parts to be sent again.
+Tap **Отправить на часы** (Send to watch). The phone builds the map, lists anything that will be removed from the watch and starts the transfer. **Просмотр** (Preview) shows the set before sending. The phone compares the data with the watch and sends only changed parts. Changing layers, area size or detail causes parts to be sent again.
 
-Version 0.10.0 uses a more compact format. **Update both the phone and the watch app.** A watch running 0.9.0 rejects maps from a 0.10.0 phone. A map already stored on the watch still opens after the update. The first sync from 0.10.0 sends the areas and overview again.
+**Update both the phone and the watch app to 0.11.0, then send the map again.** An old map on the watch still opens, but detailed medium scales appear only after a new transfer. A watch running an older version rejects maps from the new phone app.
 
-Keep both apps open until **Успешная синхронизация** (Sync successful) appears. If interrupted, reopen TrailBridge on the same watch and tap **Продолжить передачу** (Continue transfer) on the phone. The previous set stays active until the new one passes verification.
+The transfer runs in the background while the phone shows the TrailBridge notification. The phone retries after short connection losses. If the watch closes TrailBridge, open it again and the transfer continues from the last saved part. Launch TrailBridge from the watch app list. According to Garmin forum posts, the watch may close an inactive app that was opened from a glance or by a phone prompt. The previous set stays active until the new one passes verification.
 
-The **На часах** (On watch) list on the **Карты** tab shows the last confirmed sync and lets you remove items even after deleting them from the phone. Removing a country from the watch removes its entire set, including GPX tracks. Deleting a map from the phone removes its areas and cache but keeps the tracks.
+**Loading areas on request.** Turn on **Догружать участки по запросу часов** (Load areas when the watch asks) on the first tab. When you zoom into a place without detail on the watch and stay there for about four seconds, the phone builds a ±2 km area from the country map and sends it. This needs a phone connection and TrailBridge open on the watch. It works only within the country already on the watch and not while a hike is being recorded. Up to four such areas are kept, and new ones replace the oldest. Send areas in advance if you will be out of reach of the phone.
+
+The **На часах** (On watch) list on the **Карты** tab shows the last confirmed transfer, tells you whether a connected watch has confirmed that set, and lets you remove items even after deleting them from the phone. Removing a country from the watch removes its entire set, including GPX tracks. Deleting a map from the phone removes its areas and cache but keeps the tracks.
 
 ## Hiking
 

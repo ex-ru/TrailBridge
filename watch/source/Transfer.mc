@@ -68,6 +68,8 @@ class Transfer {
     }
 
     function key(bank, index) { return "p" + bank + "_" + index; }
+    // Начатая и ещё не законченная передача, для первого экрана.
+    function progress(){return pending!=null && nextPart>0 ? "Загружено "+nextPart+"/"+total : "";}
     function available() { return slot != 0 || staged>0; }
     function offset(id) {
         if(restoring){return "ERRЗагрузка карты";}
@@ -228,8 +230,16 @@ class Transfer {
             }
             return true;
         }
-        // E и P — компактные блоки 0.10, D и O — блоки 0.7–0.9.
-        var compact=kind.equals("E") || kind.equals("P");
+        // E, P, K и M — компактные блоки, D и O — блоки 0.7–0.9.
+        // K — сеть дорог страны, M — слой участка для средних масштабов. Старшая цифра множителя M — его уровень.
+        var middle=kind.equals("M");
+        var network=kind.equals("K");
+        var level=0;
+        if(middle){
+            level=r/1000;r=r%1000;
+            if(level<1 || level>3 || r<1){return false;}
+        }
+        var compact=kind.equals("E") || kind.equals("P") || network || middle;
         var overview=kind.equals("O") || kind.equals("P");
         if(!compact && !overview && !kind.equals("F") && !kind.equals("G") && !kind.equals("D")){return false;}
         var target=new Sheet(y,x,r);
@@ -248,14 +258,16 @@ class Transfer {
         }else if(target.paths.size()>0){
             pending.indexTile(part,target.boxes);
             var box=(pending.tiles as Array<Array<Number>>)[pending.tiles.size()-1] as Array<Number>;
-            box.add(overview ? 1 : (kind.equals("F") ? 2 : 0));
+            box.add(network ? 3 : (middle ? 4 : (overview ? 1 : (kind.equals("F") ? 2 : 0))));
+            if(network){pending.layered=true;}
             box.add(hash);
             var ceiling=0;
             for(var q=0;q<target.paths.size();q+=1){
                 var k=(target.paths[q] as Array<Number>)[0];
-                var lim=k==7 ? 350 : ((k==8 || k==9) ? 2300 : (k==3 ? 5500 : ((k==4 || k==6) ? 10000 : 24000)));
+                var lim=k==7 ? 350 : ((k==8 || k==9) ? 2300 : (k==3 ? 5500 : ((k==4 || k==6) ? 10000 : 999999)));
                 if(ceiling<lim){ceiling=lim;}
             }
+            if(middle){ceiling=level==1 ? 8000 : (level==2 ? 2000 : 1000);}
             box.add(ceiling);box.add(stamp);
         }
         return true;
@@ -276,6 +288,11 @@ class Transfer {
             if (part==null || size==null || size<1 || size>(tiled ? 384 : 32) || part<0 || part>=size) {
                 return stopTransfer("Номер части");
             }
+            if(!replay && pending!=null && token.equals(id) && total==size){
+                // Bluetooth иногда доставляет часть дважды или с опозданием. Принятое при этом не сбрасываем.
+                if(part<nextPart){return false;}
+                if(part>nextPart){failure="Повторите отправку";return false;}
+            }
             if (part==0) {
                 nextPart=0;
                 total=size;
@@ -295,6 +312,8 @@ class Transfer {
                     Application.Storage.deleteValue("atlasIndex"+pending.bank);
                 }
             }
+            // Часть другого набора не повод забыть начатый: телефон переспросит номер.
+            if(!replay && (pending==null || !token.equals(id))){failure="Повторите отправку";return false;}
             if (pending==null || tiled!=pending.tiled || part!=nextPart || size!=total || !token.equals(id) || pending.multi!=multi || (!multi && !meta.equals(header))) {
                 return stopTransfer("Повторите отправку");
             }
@@ -349,8 +368,8 @@ class Transfer {
                     y=packet.substring(15,23).toNumber()-9000000;
                     x=packet.substring(23,31).toNumber()-18000000;
                     var kind=packet.substring(36,37);
-                    compact=kind.equals("E") || kind.equals("P");
-                    if(compact || kind.equals("O")){f=packet.substring(31,36).toNumber();}
+                    compact=kind.equals("E") || kind.equals("P") || kind.equals("K") || kind.equals("M");
+                    if(compact || kind.equals("O")){f=packet.substring(31,36).toNumber()%1000;}
                 }
                 var rows=lines(packet.toUtf8Array() as Array<Number>,sheet.multi ? 37 : 36,y,x,f,compact) as Array<Array<Number>>?;
                 if(rows!=null){
@@ -374,6 +393,7 @@ class Transfer {
             if(!restoringStage && tileIndex!=null && pending!=null && pending.multi){
                 var boxes=tileIndex as Array<Array<Number>>;
                 while(indexAt<boxes.size() && boxes[indexAt][0]==nextPart && nextPart<total-1){
+                    if(boxes[indexAt][5]==3){pending.layered=true;}
                     pending.tiles.add(boxes[indexAt]);pending.stamps.add(boxes[indexAt][8]);hash=boxes[indexAt][6];
                     indexAt+=1;nextPart+=1;skipped+=1;
                 }
@@ -397,6 +417,8 @@ class Sheet {
     var stamps as Array<Number> = [];
     var tiled=false;
     var multi=false;
+    // Набор 0.11: есть сеть дорог страны и средний слой участков.
+    var layered=false;
     var country="";
     var areas as Array<Array> = [];
     var tracks as Array<Array> = [];

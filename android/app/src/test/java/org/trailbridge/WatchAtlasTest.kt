@@ -49,7 +49,14 @@ class WatchAtlasTest {
             listOf(route(p,"Старый город"),route(l,"Набережная")),MapOptions(detail=0))
         val packets=pack.packets
         assertTrue(packets.all{it.length<=757 && it.startsWith("T4")})
-        assertTrue(packets.size<=96)
+        // Быстрый набор: бюджет 160 кадров вместе с сетью дорог и средним слоем.
+        assertTrue(packets.size<=160)
+        assertTrue(packets.any{it[36]=='K'})
+        // У каждого участка есть средний слой и подробные улицы.
+        for(area in packets.indices.filter{packets[it][36]=='A'}.map{at->packets.drop(at+1).takeWhile{it[36]!='A'}}){
+            assertTrue(area.any{it[36]=='M'} && area.any{it[36]=='E'})
+            assertTrue(area.filter{it[36]=='M'}.all{it.substring(31,36).toInt()/1000 in 1..3})
+        }
         assertTrue(packets.any{it[36]=='P'})
         assertTrue(packets.any{it[36]=='F'})
         assertTrue(packets.any{it[36]=='N'})

@@ -18,7 +18,7 @@ internal data class SyncSet(val items:List<Entry>,val frames:List<String>){
         val removedCenter=frames.filter{it[36]=='A'}.getOrNull(areas.indexOfFirst{it.key==key})?.substring(15,31)
         val bodies=frames.filter{p->when(p[36]){
             'A'->areas[++a].key!=key
-            'D','E'->areas[a].key!=key
+            'D','E','M'->areas[a].key!=key
             'R'->routes[++g].key!=key
             'G'->routes[g].key!=key
             'F','N'->p.substring(15,31)!=removedCenter

@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Attention;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -181,6 +182,7 @@ class TrailPanel {
         if(pointMode){view.invalidateMap();}
         running=false;nav=null;page=1;pointMode=false;targetY=null;targetX=null;view.stopGps();
         message=mode==4 ? "Завершено" : (keep ? "Запись сохранена" : "Запись удалена");
+        Application.getApp().hello();
     }
     function tap(y){
         var row=(y-106)/60;
@@ -236,7 +238,8 @@ class TrailPanel {
         var hasRoute=sheet!=null && sheet.route.size()>0;
         var title=running ? status() : "TrailBridge";
         var sub=view.gps ? view.gpsLabel() : (hasRoute ? "Маршрут GPX" : (sheet==null ? "Демо-карта" : "Карта региона"));
-        if(view.inbox.notice.length()>0){sub=view.inbox.notice;}
+        if(!view.inbox.restoring && view.inbox.progress().length()>0){sub=view.inbox.progress();}
+        else if(view.inbox.notice.length()>0){sub=view.inbox.notice;}
         if(message.length()>0){sub=message;}
         if(view.inbox.restoring){title="Загрузка";}
         view.text(dc,43,title,0xC4F58A);

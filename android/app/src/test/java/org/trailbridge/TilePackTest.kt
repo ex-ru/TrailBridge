@@ -116,7 +116,7 @@ class TilePackTest {
     }
     @Test fun overviewUsesFactor(){
         val roads=List(400){i->Road(2,DoubleArray(40){k->if(k%2==0)34.5+(i%20)*0.05+k*0.001 else 32.0+(i/20)*0.1+k*0.002})}
-        val frames=TilePack.overview(roads,c,28)
+        val frames=TilePack.country(roads,c,110.0,28,'P',listOf(120.0,300.0))
         assertTrue(frames.size in 2..28)
         val factor=frames.maxOf{it.substring(16,21).toInt()}
         assertTrue(factor in 1..200)

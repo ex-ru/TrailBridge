@@ -42,6 +42,16 @@ The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72
 
 ## Results
 
+### Version 0.11.0
+
+This version was built and tested from source. It has not been released yet.
+
+- All 34 JVM tests passed with none skipped. They cover retrying and resuming a transfer after a break, duplicate replies and the choice of automatic areas, among other things. Android Lint reported 0 errors and 47 warnings.
+- The app and tests build for all ten watch profiles. All five Connect IQ tests passed in the simulator on each profile.
+- The map was viewed in the Venu 3 simulator at scales from 41 km to 80 m. Computing a frame took up to 437 ms depending on the scale.
+- In the Android emulator, we checked the tabs, area and track statuses, building a set, screen rotation and starting the background service.
+- Not checked: a physical watch, Bluetooth, transfer and on-request loading between real devices, and the watch system closing the app.
+
 ### Version 0.10.0
 
 This version was built and tested from source. It has not been released yet.
