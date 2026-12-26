@@ -79,8 +79,7 @@ class TrailPanel {
         if(pointMode && view.py!=null){
             var gx=(view.px-view.lon)*view.lonScale;var gy=(view.lat-view.py)*view.latScale;
             dc.drawLine(mid+(gx*view.cs+gy*view.sn).toNumber(),mid+(gy*view.cs-gx*view.sn).toNumber(),tx,ty);
-            dc.setColor(0x10201D,Graphics.COLOR_TRANSPARENT);dc.fillRoundedRectangle(mid-124,75,248,32,12);
-            view.text(dc,91,"До точки "+distance(pointDistance(targetY,targetX)),0xFEE180);
+            view.banner(dc,"До точки "+distance(pointDistance(targetY,targetX)),0xFEE180);
             dc.setColor(0xE2A21A,Graphics.COLOR_TRANSPARENT);
         }
         dc.drawCircle(tx,ty,10);dc.fillCircle(tx,ty,4);

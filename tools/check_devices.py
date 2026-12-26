@@ -6,7 +6,7 @@ products = ElementTree.parse(root / "watch/manifest.xml").findall(".//{*}product
 ids = [product.attrib["id"] for product in products]
 if sorted(ids) != sorted(devices):
     raise SystemExit("Идентификаторы в manifest.xml и devices.json различаются")
-if not devices or not set(devices.values()) <= {390, 454}:
+if not devices or not set(devices.values()) <= {360, 390, 416, 454}:
     raise SystemExit("Нужен новый профиль экрана и тесты интерфейса")
 for model, size in devices.items():
     file = "TrailBridge.prg" if model == "venu3" else f"TrailBridge-{model}.prg"

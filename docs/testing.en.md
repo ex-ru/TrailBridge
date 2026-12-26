@@ -47,7 +47,8 @@ The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72
 This version was built and tested from source. It has not been released yet.
 
 - All 34 JVM tests passed with none skipped. They cover retrying and resuming a transfer after a break, duplicate replies and the choice of automatic areas, among other things. Android Lint reported 0 errors and 47 warnings.
-- The app and tests build for all ten watch profiles. All five Connect IQ tests passed in the simulator on each profile.
+- The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile.
+- The menus and map were viewed in the Forerunner 265 and 265S simulators. Map hints now have a dark background and no longer run under the + button. Their appearance was checked on 360, 390, 416 and 454-pixel screens.
 - The map was viewed in the Venu 3 simulator at scales from 41 km to 80 m. Computing a frame took up to 437 ms depending on the scale.
 - In the Android emulator, we checked the tabs, area and track statuses, building a set, screen rotation and starting the background service.
 - Not checked: a physical watch, Bluetooth, transfer and on-request loading between real devices, and the watch system closing the app.
@@ -98,11 +99,17 @@ On a disposable copy of an Android API 37 emulator, install the migration APK si
 
 Run the full Connect IQ suite separately for `vivoactive5`, `vivoactive6`, `fr165` and `fr165m`. On vívoactive check the on-screen + and − controls. On both Forerunner 165 models also check UP and DOWN. The automated test supplies screen coordinates and key codes. Physical presses and sunlight readability still need testing on a watch.
 
+## Models added in 0.11.0
+
+Run the full test suite for `fr265` and `fr265s`. Check UP and DOWN. The 265S has the smallest screen, 360 × 360, so look at long hints next to the + button, such as «До старта 14.7 км» (distance to the start). The app has not been tested on physical watches of these models.
+
 ## Watch profiles
 
 | Round touchscreen | SDK ENTER/MENU/ESC | SDK ENTER/ESC | Five-button Forerunner |
 | --- | --- | --- | --- |
+| 360 × 360 | — | — | 265S |
 | 390 × 390 | Venu 3S, vívoactive 5 | Venu 4 41 mm, vívoactive 6 | 165, 165 Music, 570 42 mm |
+| 416 × 416 | — | — | 265 |
 | 454 × 454 | Venu 3 | Venu 4 45 mm | 570 47 mm |
 
 The menu uses a 454-pixel reference layout. The screen width determines element scaling and the inverse transformation for taps. The map, marker and scale bar use physical pixels. Cache tests measure reused pixels as a proportion of the screen area. ENTER and ESC are required. UP and DOWN control zoom where available.

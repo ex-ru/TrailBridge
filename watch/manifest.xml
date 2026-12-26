@@ -11,6 +11,8 @@
       <iq:product id="vivoactive6"/>
       <iq:product id="fr165"/>
       <iq:product id="fr165m"/>
+      <iq:product id="fr265"/>
+      <iq:product id="fr265s"/>
     </iq:products>
     <iq:permissions><iq:uses-permission id="Positioning"/><iq:uses-permission id="Communications"/><iq:uses-permission id="Fit"/></iq:permissions>
     <iq:languages><iq:language>eng</iq:language><iq:language>rus</iq:language></iq:languages>

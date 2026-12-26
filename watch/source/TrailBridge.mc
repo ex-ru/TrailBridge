@@ -458,6 +458,27 @@ class TrailView extends WatchUi.View {
         var limit=sheet!=null && sheet!=island && sheet.radius>0 ? sheet.radius*1.6 : 170000.0;
         if (scale>limit) {scale=limit;}
     }
+    hidden function fit(dc,label,limit){
+        var font=Graphics.FONT_XTINY;
+        if(dc.getTextWidthInPixels(label,font)<=limit){return label;}
+        var n=label.length();
+        while(n>1 && dc.getTextWidthInPixels(label.substring(0,n)+"…",font)>limit){n-=1;}
+        return label.substring(0,n)+"…";
+    }
+    // Подсказка под заголовком карты. На экранах меньше 454 место справа занимает кнопка «+», поэтому плашка сдвигается влево.
+    function banner(dc,label,color){
+        var mid=width/2;
+        var left=mid-Math.sqrt(mid*mid-(mid-75)*(mid-75)).toNumber();
+        var right=mid-116<107 ? width-98 : width-left;
+        label=fit(dc,label,right-left-12);
+        var w=dc.getTextWidthInPixels(label,Graphics.FONT_XTINY)+12;
+        var x=mid-w/2;
+        if(x+w>right){x=right-w;}
+        dc.setColor(0x142C32,Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(x,75,w,32,12);
+        dc.setColor(color,Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x+w/2,91,Graphics.FONT_XTINY,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
+    }
     // Координаты меню заданы для экрана 454. Карта работает в физических пикселях.
     function menuPx(value){return (value*width+227)/454;}
     function text(dc,y,label,color) {
@@ -466,12 +487,7 @@ class TrailView extends WatchUi.View {
         var font=Graphics.FONT_XTINY;
         var dy=(y-width/2).abs()+dc.getFontHeight(font)/2;
         if(dy<width/2){
-            var limit=2*Math.sqrt(width*width/4-dy*dy)-10;
-            if(dc.getTextWidthInPixels(label,font)>limit){
-                var n=label.length();
-                while(n>1 && dc.getTextWidthInPixels(label.substring(0,n)+"…",font)>limit){n-=1;}
-                label=label.substring(0,n)+"…";
-            }
+            label=fit(dc,label,2*Math.sqrt(width*width/4-dy*dy)-10);
         }
         dc.drawText(width/2,y,font,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
     }
@@ -623,7 +639,7 @@ class TrailView extends WatchUi.View {
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
-            text(dc,mid+65,"© OpenStreetMap contributors",0xB4C7CC);
+            text(dc,mid+65,"© OpenStreetMap",0xB4C7CC);
             text(dc,mid+99,"ODbL 1.0",0xB4C7CC);
             text(dc,mid+130,"osm.org/copyright",0xB4C7CC);
             return;
@@ -886,13 +902,13 @@ class TrailView extends WatchUi.View {
             dc.drawLine(mid-63,width-27,mid-63,width-21);
         }
         if(gps && py==null && System.getTimer()-since>30000){
-            text(dc,92,"Нужно открытое небо",0xE2B265);
+            banner(dc,"Нет спутников",0xE2B265);
         }else if(gps && py==null && quality==Position.QUALITY_LAST_KNOWN){
-            text(dc,92,"Нет свежей позиции",0xE2B265);
+            banner(dc,"Старая позиция",0xE2B265);
         }else if(panel.running && panel.nav!=null && panel.nav.total>0 && py!=null){
             var label=panel.nav.offRoute ? "Сход "+panel.distance(panel.nav.deviation) : "Осталось "+panel.distance(panel.nav.remaining);
             if(panel.nav.progress==0 && panel.nav.toStart>35){label="До старта "+panel.distance(panel.nav.toStart);}
-            text(dc,91,label,0xFFFFFF);
+            banner(dc,label,0xFFFFFF);
         }
         for(var side=-1;side<=1;side+=2){
             var by=mid+side*87;

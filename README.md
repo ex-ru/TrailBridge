@@ -25,12 +25,16 @@
 | Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Экспериментальная · 390 × 390 |
 | Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Экспериментальная · 390 × 390 |
 | Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, появится в выпуске 0.11.0 | Экспериментальная · 416 × 416 |
+| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, появится в выпуске 0.11.0 | Экспериментальная · 360 × 360 |
 
 [Все выпуски](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Тестовый GPX](samples/troodos.gpx)
 
 В 0.9.0 добавлены четыре модели без встроенных подробных карт. На [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) штатная навигация показывает направление к точке. На [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) и [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) можно следовать по линии маршрута. TrailBridge добавляет к маршруту дороги и тропы из загруженной карты.
 
-Выбирайте файл по модели часов. Для обычного Forerunner 165 нужен `fr165`, для [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/) — `fr165m`.
+В 0.11.0 добавлены Forerunner 265 и 265S. Выпуска с ними пока нет, программу можно [собрать из исходного кода](docs/testing.md).
+
+Выбирайте файл по модели часов. Для обычного Forerunner 165 нужен `fr165`, для [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/) — `fr165m`. Для Forerunner 265 нужен `fr265`, для уменьшенного 265S — `fr265s`.
 
 Проверьте работу на короткой знакомой прогулке. Тестовый трек синтетический. В походе имейте резервную карту.
 
@@ -53,7 +57,7 @@
 3. Отключите USB, запустите TrailBridge и проверьте версию в «Настройки → Справка». Откройте приложение на обоих устройствах. Для установки готовых файлов SDK не нужен. [Инструкция Garmin по установке PRG](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/).
 4. На часах откройте «Участки» и «Маршруты GPX». Эти пункты зависят от содержимого набора. Если после обновления с 0.7.0 нужные данные открываются, повторять передачу не требуется. Демо-карта Кипра сама по себе не подтверждает синхронизацию.
 
-На карте используйте «+» и «−» или кнопки UP и DOWN на Forerunner 165, 165 Music и 570. Касание верхней части карты открывает меню, нижней — переключает GPS. Для перемещения тяните карту пальцем.
+На карте используйте «+» и «−» или кнопки UP и DOWN на Forerunner 165, 165 Music, 265, 265S и 570. Касание верхней части карты открывает меню, нижней — переключает GPS. Для перемещения тяните карту пальцем.
 
 ## Карты и маршруты
 

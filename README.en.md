@@ -25,12 +25,16 @@ The Android emulator and Venu 3 simulator show the [sample Troodos route](sample
 | Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, coming with release 0.11.0 | Experimental · 416 × 416 |
+| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, coming with release 0.11.0 | Experimental · 360 × 360 |
 
 [All releases](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Sample GPX](samples/troodos.gpx)
 
 Version 0.9.0 adds four models without built-in detailed maps. The [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) points you toward a destination. The [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) and [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) can display a route line. TrailBridge adds roads and trails from the downloaded map.
 
-Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/).
+Version 0.11.0 adds the Forerunner 265 and 265S. It has not been released yet, but you can [build it from source](docs/testing.en.md).
+
+Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/). Use `fr265` for the Forerunner 265 and `fr265s` for the smaller 265S.
 
 Try the app on a short, familiar walk first. The sample track is synthetic. Carry a backup map on hikes.
 
@@ -53,7 +57,7 @@ Try the app on a short, familiar walk first. The sample track is synthetic. Carr
 3. Disconnect USB, launch TrailBridge and check **Настройки → Справка** (Settings → Help) for the version. Open the app on both devices. Installing the prebuilt files requires no SDK. See [Garmin’s sideloading guide](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/).
 4. Check **Участки** (Areas) and **Маршруты GPX** (GPX routes) on the watch. These entries depend on the synced content. If your data opens after updating from 0.7.0, you can skip retransmission. The Cyprus demo map alone does not confirm a successful sync.
 
-Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Music and 570. Tap the top of the map for the menu or the bottom to toggle GPS. Drag to pan.
+Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Music, 265, 265S and 570. Tap the top of the map for the menu or the bottom to toggle GPS. Drag to pan.
 
 ## Maps and routes
 

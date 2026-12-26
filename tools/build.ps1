@@ -17,7 +17,7 @@ foreach ($device in $devices) {
     $app = (Get-Content "$dir/compiler.json" -Raw | ConvertFrom-Json).appTypes | Where-Object type -eq 'watchApp'
     $display = $profile.display
     $size = $profiles.$device
-    if ($size -notin 390,454 -or $display.shape -ne 'round' -or !$display.isTouch -or
+    if ($size -notin 360,390,416,454 -or $display.shape -ne 'round' -or !$display.isTouch -or
         $display.location.width -ne $size -or $display.location.height -ne $size -or
         $app.memoryLimit -lt 786432 -or $profile.appStorageCapacity -lt 10485760 -or
         'enter' -notin $profile.keys.id -or 'esc' -notin $profile.keys.id) {
