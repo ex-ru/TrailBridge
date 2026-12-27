@@ -20,8 +20,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Gradle и его кэш
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - name: Android SDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
       - name: Сборка без подписи, модульные тесты и Lint
-        run: ./android/gradlew -p android :app:assembleRelease :app:testDebugUnitTest :app:lintDebug -PtrailSimulator=false --no-daemon
+        run: ./android/gradlew -p android :app:assembleRelease :app:testDebugUnitTest :app:lintDebug -PtrailSimulator=false

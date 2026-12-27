@@ -1,4 +1,4 @@
-plugins { id("com.android.application") version "9.1.1" }
+plugins { id("com.android.application") version "9.5.3" }
 
 android {
     buildFeatures { buildConfig = true }
@@ -15,7 +15,7 @@ android {
 }
 
 dependencies {
-    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.activity:activity-ktx:1.13.1")
     implementation("org.mapsforge:mapsforge-map-android:0.25.0")
     implementation("org.mapsforge:mapsforge-themes:0.25.0")
     implementation("org.mapsforge:mapsforge-map-reader:0.25.0")
