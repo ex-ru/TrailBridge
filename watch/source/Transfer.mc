@@ -1,5 +1,6 @@
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.StringUtil;
 import Toybox.WatchUi;
 
 // Каждый пакет содержит целые линии. До проверки суммы текущая карта остаётся на экране.
@@ -187,6 +188,48 @@ class Transfer {
         }
         return result;
     }
+    // Проходит кадр зданий и возвращает его границы от угла: ymin, ymax, xmin, xmax. Запись описана в Buildings.kt.
+    // null — кадр повреждён.
+    function walkHouses(b as Array<Number>){
+        var i=37;var end=b.size();
+        var ymin=9999;var ymax=-9999;var xmin=9999;var xmax=-9999;
+        var py=0;var px=0;
+        while(i<end){
+            var head=b[i]-48;var n=head&31;
+            i+=1;
+            var count=n;
+            if(n==1){
+                if(i>=end){return null;}
+                count=b[i]-48;i+=1;
+                if(count<3 || count>63 || i+count*4>end){return null;}
+            }else{
+                if(n==2){count=3;}
+                if(n==0 || i+(head>=32 ? 0 : 2)+count*2>end){return null;}
+            }
+            var y=py;var x=px;var ay=0;var ax=0;
+            for(var j=0;j<count;j+=1){
+                if(n==1 || (j==0 && head<32)){
+                    y=(b[i]-48)*64+b[i+1]-48;x=(b[i+2]-48)*64+b[i+3]-48;i+=4;
+                }else{
+                    y+=b[i]-80;x+=b[i+1]-80;i+=2;
+                }
+                if(j==0){py=y;px=x;}
+                if(j==1){ay=y;ax=x;}
+                if(y<ymin){ymin=y;}
+                if(y>ymax){ymax=y;}
+                if(x<xmin){xmin=x;}
+                if(x>xmax){xmax=x;}
+            }
+            if(n==2){
+                y+=py-ay;x+=px-ax;
+                if(y<ymin){ymin=y;}
+                if(y>ymax){ymax=y;}
+                if(x<xmin){xmin=x;}
+                if(x>xmax){xmax=x;}
+            }
+        }
+        return ymin<-1 || xmin<-1 || ymax>4096 || xmax>4096 ? null : [ymin,ymax,xmin,xmax] as Array<Number>;
+    }
     hidden function atlasFrame(packet,part){
         var b=packet.toUtf8Array() as Array<Number>;
         var stamp=0;
@@ -228,6 +271,14 @@ class Transfer {
                     data.substring(pos+16,pos+17).toNumber(),titleOf(data.substring(pos+19,pos+19+len))]);
                 pos+=19+len;
             }
+            return true;
+        }
+        if(kind.equals("B")){
+            var edge=(r==1 ? walkHouses(b) : null) as Array<Number>?;
+            if(edge==null){return false;}
+            pending.indexTile(part,[y+edge[0],y+edge[1],x+edge[2],x+edge[3]] as Array<Number>);
+            var home=(pending.tiles as Array<Array<Number>>)[pending.tiles.size()-1] as Array<Number>;
+            home.add(6);home.add(hash);home.add(350);home.add(stamp);
             return true;
         }
         // E, P, K и M — компактные блоки, D и O — блоки 0.7–0.9.
@@ -368,6 +419,12 @@ class Transfer {
                     y=packet.substring(15,23).toNumber()-9000000;
                     x=packet.substring(23,31).toNumber()-18000000;
                     var kind=packet.substring(36,37);
+                    // Здания разбираются при рисовании: байты занимают в памяти в несколько раз меньше готовых линий.
+                    if(kind.equals("B")){
+                        return [StringUtil.convertEncodedString(packet,{
+                            :fromRepresentation=>StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
+                            :toRepresentation=>StringUtil.REPRESENTATION_BYTE_ARRAY}),y,x];
+                    }
                     compact=kind.equals("E") || kind.equals("P") || kind.equals("K") || kind.equals("M");
                     if(compact || kind.equals("O")){f=packet.substring(31,36).toNumber()%1000;}
                 }

@@ -375,6 +375,7 @@ class MainActivity:ComponentActivity(){
             map.setOnClickListener{pickCenter(f)}
             body.put(map,220,14)
             if(p!=null && p.omitted>0)body.put(label("Часть мелких деталей не вошла в память часов. Уменьшите участок или отключите лишние слои.",13,orange),gap=8)
+            if(p!=null && p.houses>0)body.put(label("Здания вошли не все: взяты ближайшие к "+(if(byRoute(f))"маршруту и центру участка" else "центру участка")+". На часах они видны, когда линейка показывает 160 м и меньше.",13,muted),gap=8)
         }
 
         section("1 · СТРАНА")
@@ -557,10 +558,11 @@ class MainActivity:ComponentActivity(){
             if(deliver)ui.post{if(!isDestroyed)send(pack.map)} else setPage(0)
         }
     }
+    private fun byRoute(f:File)=saved.all(f).any{it.route!=null}
     private fun settings(){
         val panel=column().apply{setPadding(dp(20),dp(6),dp(20),dp(10))}
         val f=currentMap
-        val linked=f!=null && saved.all(f).any{it.route!=null}
+        val linked=f!=null && byRoute(f)
         val widths=listOf(250,500,1000,2000)
         var spinner:Spinner?=null
         if(linked){
@@ -571,7 +573,7 @@ class MainActivity:ComponentActivity(){
             }
             panel.put(spinner,48)
         }
-        val labels=mapOf(4 to "Тропы",6 to "Лесные дороги",2 to "Основные дороги",3 to "Улицы",1 to "Реки и вода",7 to "Здания · занимают много памяти",8 to "Источники воды",9 to "Туристические объекты")
+        val labels=mapOf(4 to "Тропы",6 to "Лесные дороги",2 to "Основные дороги",3 to "Улицы",1 to "Реки и вода",7 to "Здания",8 to "Источники воды",9 to "Туристические объекты")
         val selected=options.layers.toMutableSet()
         for((id,title) in labels)panel.put(CheckBox(this).apply{
             text=title;isChecked=id in selected

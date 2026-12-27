@@ -21,14 +21,15 @@ internal class Courier(private val set:SyncSet,private val active:String?){
     val clear=frames.first()=="CLEAR07"
     private val atlas=frames.first().startsWith("T4")
     private val id=set.id
-    // Y понимают часы с версии 0.11, W с версии 0.10. Прежние отвечают ошибкой формата.
+    // Z понимают часы с версии 0.12, Y с версии 0.11, W с версии 0.10. Прежние отвечают ошибкой формата.
     private val probe=if(clear)"V0000000" else (when{
+        atlas && frames.any{it[36]=='B'}->"Z"
         atlas && frames.any{it[36]=='K' || it[36]=='M'}->"Y"
         atlas && frames.any{it[36]=='E' || it[36]=='P'}->"W"
         atlas->"V"
         else->"Q"
     })+id
-    val needs=when(probe[0]){'Y'->"0.11";'W'->"0.10";else->"0.8"}
+    val needs=when(probe[0]){'Z'->"0.12";'Y'->"0.11";'W'->"0.10";else->"0.8"}
     private var delta=Delta(frames)
     private var request=probe
     private var base=""

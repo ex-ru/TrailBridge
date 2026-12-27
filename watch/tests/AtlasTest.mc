@@ -5,6 +5,18 @@ import Toybox.Graphics;
 
 (:test)
 function testAtlas(logger as Test.Logger) as Boolean {
+    var walker=new Transfer();
+    // Параллелограмм от угла кадра: три вершины по знакам смещения, четвёртая вычисляется.
+    var home=new [47] as Array<Number>;
+    for(var h=0;h<37;h+=1){home[h]=48;}
+    var body=[50,48,48,48,48,90,80,80,100,48] as Array<Number>;
+    for(var h=0;h<10;h+=1){home[37+h]=body[h];}
+    // Лишний знак в конце — начало новой записи без данных.
+    Test.assert(walker.walkHouses(home)==null);
+    var edge=walker.walkHouses(home.slice(0,46)) as Array<Number>;
+    Test.assert(edge!=null && edge[0]==0 && edge[1]==10 && edge[2]==0 && edge[3]==20);
+    Test.assert(walker.walkHouses(home.slice(0,45))==null);
+
     var ids=atlasIds() as Array;
     var inbox=new Transfer();
     inbox.start();while(inbox.restoring){inbox.restoreStep();}
@@ -45,7 +57,10 @@ function testAtlas(logger as Test.Logger) as Boolean {
         view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
         logger.debug("scale="+steps[i]+" reads="+(view.tileReads-was)+" points="+(view.lineCount-drawn)+" ms="+(Toybox.System.getTimer()-now));
         Test.assert(view.lineCount>drawn && view.tileReads-was<=60);
+        // Здания появляются с 320 м в полуэкране, то есть с линейки 160 м.
+        Test.assert((view.houseCount>0)==(steps[i]<350));
     }
+    logger.debug("Houses="+view.houseCount);
     coarse=view.lineCount;
     view.scale=160.0;
     view.onUpdate(dc);
@@ -65,6 +80,14 @@ function testAtlas(logger as Test.Logger) as Boolean {
     view.zoom(0.5);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     logger.debug("T4 zoom disk="+(view.tileReads-disk)+" ms="+(Toybox.System.getTimer()-now));
     Test.assert(view.tileReads==disk);
+    // Надпись GPS помещается целиком при любом качестве.
+    view.gps=true;view.follow=true;
+    for(var q=2;q<=4;q+=1){
+        view.quality=q;
+        var wide=dc.getTextWidthInPixels(view.gpsLabel(),Graphics.FONT_XTINY);
+        logger.debug("GPS label "+wide+" of "+view.room(view.width-35,Graphics.FONT_XTINY));
+        Test.assert(wide<=view.room(view.width-35,Graphics.FONT_XTINY));
+    }
     // Новая координата на каждом вызове, даже пока догружаются полосы.
     view.gps=true;view.follow=true;view.quality=4;
     view.setFix(3477870,3243660);

@@ -25,14 +25,14 @@ The Android emulator and Venu 3 simulator show the [sample Troodos route](sample
 | Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Experimental · 390 × 390 |
-| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, coming with release 0.11.0 | Experimental · 416 × 416 |
-| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, coming with release 0.11.0 | Experimental · 360 × 360 |
+| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, coming with release 0.12.0 | Experimental · 416 × 416 |
+| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, coming with release 0.12.0 | Experimental · 360 × 360 |
 
 [All releases](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Sample GPX](samples/troodos.gpx)
 
 Version 0.9.0 adds four models without built-in detailed maps. The [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) points you toward a destination. The [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) and [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) can display a route line. TrailBridge adds roads and trails from the downloaded map.
 
-Version 0.11.0 adds the Forerunner 265 and 265S. It has not been released yet, but you can [build it from source](docs/testing.en.md).
+Version 0.11.0 adds the Forerunner 265 and 265S, and 0.12.0 adds buildings to the watch map. Neither has been released yet, but you can [build it from source](docs/testing.en.md).
 
 Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/). Use `fr265` for the Forerunner 265 and `fr265s` for the smaller 265S.
 
@@ -61,7 +61,7 @@ Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Mu
 
 ## Maps and routes
 
-This section describes version 0.11.0 built from source. In release 0.9.0 the same actions are on different screens.
+This section describes version 0.12.0 built from source. In release 0.9.0 the same actions are on different screens.
 
 The phone app has three tabs: **На часы** (To watch), **Маршруты** (Routes) and **Карты** (Maps). The first tab walks you through the preparation.
 
@@ -73,6 +73,8 @@ Each area and track shows where it is: on the phone and the watch, on the phone 
 
 The country overview on the watch includes the main road network, so you can find your way outside the areas too. Inside an area, local roads and main trails appear at medium scales, and full detail appears as you zoom in. Labels and small objects are hidden on purpose at wide scales.
 
+Buildings appear inside areas when the scale bar on the watch reads 160 m or less. In dense towns not every building fits. The app then keeps the ones closest to the track, or to the centre of the area if it has no track, and tells you before sending. To cover a whole district, make the area smaller or choose **Подробная** (Detailed). You can turn buildings off in **Слои карты** (Map layers).
+
 The **⋮** menu next to an area or a track shows it on the map, renames it, or removes it from the watch or the phone. The detailed layer appears when the scale bar reads less than 100 m. On the watch it requires a synced area.
 
 To plan a walk yourself, open the map with **＋ Участок**, tap **Пеший путь** (Walking route) and pick the start and finish. The phone saves the route. Check trail access and watch coverage before setting out.
@@ -81,7 +83,7 @@ To plan a walk yourself, open the map with **＋ Участок**, tap **Пеш�
 
 Tap **Отправить на часы** (Send to watch). The phone builds the map, lists anything that will be removed from the watch and starts the transfer. **Просмотр** (Preview) shows the set before sending. The phone compares the data with the watch and sends only changed parts. Changing layers, area size or detail causes parts to be sent again.
 
-**Update both the phone and the watch app to 0.11.0, then send the map again.** An old map on the watch still opens, but detailed medium scales appear only after a new transfer. A watch running an older version rejects maps from the new phone app.
+**Update both the phone and the watch app to 0.12.0, then send the map again.** An old map on the watch still opens, but buildings and detailed medium scales appear only after a new transfer. A watch running an older version rejects maps from the new phone app.
 
 The transfer runs in the background while the phone shows the TrailBridge notification. The phone retries after short connection losses. If the watch closes TrailBridge, open it again and the transfer continues from the last saved part. Launch TrailBridge from the watch app list. According to Garmin forum posts, the watch may close an inactive app that was opened from a glance or by a phone prompt. The previous set stays active until the new one passes verification.
 

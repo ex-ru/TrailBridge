@@ -87,32 +87,55 @@ object WatchAtlas {
         frames+=TilePack.country(network.filter{it.kind<3},c,country.km,12,'P',listOf(120.0,200.0,300.0,450.0))
         frames+=TilePack.country(network,c,country.km,when(settings.detail){0->44;1->64;else->88},'K',listOf(15.0,25.0,40.0,60.0,90.0))
         regions.forEach{labelsFor(it.region,false)}
-        val budget=when(settings.detail){0->160;1->264;else->384}
+        val budget=when(settings.detail){0->160;1->320;else->384}
         val room=budget-(12-routeCount).coerceAtLeast(0)
-        for((i,area) in regions.withIndex()){
+        val plain=settings.copy(layers=settings.layers-7)
+        class Part(val r:Region,val track:Track?,val near:Nearby,val houses:List<Road>,var roads:List<String> = emptyList())
+        val parts=regions.map{area->
             val r=area.region
-            frames+=meta(r)+"A"+name(area.name.ifBlank{"Участок "+(i+1)})
-            val cap=(max(room,frames.size+(regions.size-i)*4)-frames.size)/(regions.size-i)-1
             val t=area.route?.let{linked[it]}?.takeIf{track->
                 val box=r.box()
                 track.segments.all{a->(a.indices step 2).all{k->box.contains(a[k],a[k+1])}}
             }
-            val ways=Atlas.lines(file,r.lat,r.lon,r.km,track=t,options=if(t!=null)settings else settings.copy(along=false))
-            require(ways.isNotEmpty()){"Нет выбранных дорог для участка «"+area.title()+"». Проверьте слои и границы."}
             val near=Nearby(r,t?.segments.orEmpty())
+            Part(r,t,near,if(7 !in settings.layers)emptyList() else Buildings.usable(
+                Atlas.buildings(file,r,t,settings,Buildings.MANY),cos(Math.toRadians(r.lat)),settings.detail)
+                .map{it to near.priority(it)}.sortedBy{it.second}.map{it.first})
+        }
+        // Дороги важнее зданий: зданиям отложена часть кадров и достаётся всё, что дороги не заняли.
+        val aside=min(when(settings.detail){0->20;1->56;else->60},parts.sumOf{(it.houses.size+59)/60})
+        val total=max(room,frames.size+regions.size*4)
+        var used=frames.size
+        var firstRoads=emptyList<Road>()
+        for((i,area) in regions.withIndex()){
+            val part=parts[i];val r=part.r;val t=part.track;val near=part.near
+            val cap=((max(total-aside,used+(regions.size-i)*4)-used)/(regions.size-i)-1).coerceAtLeast(3)
+            val ways=Atlas.lines(file,r.lat,r.lon,r.km,track=t,options=if(t!=null)plain else plain.copy(along=false))
+            require(ways.isNotEmpty()){"Нет выбранных дорог для участка «"+area.title()+"». Проверьте слои и границы."}
             // Средний слой покрывает весь участок, даже если подробности взяты только вдоль маршрута.
             val wide=if(t==null)ways else Atlas.lines(file,r.lat,r.lon,r.km,
-                options=settings.copy(along=false,layers=settings.layers-7))
+                options=plain.copy(along=false))
             val middle=TilePack.middle(if(2 in settings.layers)wide else wide+
                 Atlas.lines(file,r.lat,r.lon,r.km,options=MapOptions(layers=setOf(2),along=false)),
                 cos(Math.toRadians(r.lat)),max(2,cap*2/5))
-            frames+=middle
             val eps=when(settings.detail){0->8.0;1->3.0;else->1.2}
             val pack=TilePack.detail(ways.map{it to near.priority(it)}.sortedBy{it.second}.map{it.first},
                 cos(Math.toRadians(r.lat)),eps,(cap-middle.size).coerceAtLeast(2),when(settings.detail){0->4;1->2;else->1})
-            frames+=pack.frames
             omitted+=pack.omitted
-            if(i==0){preview.clear();preview+=pack.lines}
+            if(i==0)firstRoads=pack.lines
+            part.roads=middle+pack.frames
+            used+=1+part.roads.size
+        }
+        var homeless=0
+        for((i,p) in parts.withIndex()){
+            val pack=Buildings.pack(p.houses,cos(Math.toRadians(p.r.lat)),if(settings.detail==2)1.5 else 2.0,(total-used)/(parts.size-i))
+            // Здания раньше дорог: часы рисуют кадры по порядку, и дороги остаются сверху.
+            frames+=meta(p.r)+"A"+name(regions[i].name.ifBlank{"Участок "+(i+1)})
+            frames+=pack.frames
+            frames+=p.roads
+            used+=pack.frames.size
+            homeless+=pack.omitted
+            if(i==0){preview.clear();preview+=pack.lines;preview+=firstRoads}
         }
         require(frames.size<=384){"Для всех GPX не хватает памяти часов. Выберите меньше маршрутов"}
         if(regions.isNotEmpty() && routes.isNotEmpty()){
@@ -123,6 +146,6 @@ object WatchAtlas {
         for(frame in frames)for(ch in frame)hash=(hash*31+ch.code)%1000003
         val packets=frames.mapIndexed{i,s->"T4"+number(hash,7)+number(i,3)+number(frames.size,3)+s}
         return ParcelMap(regions.firstOrNull()?.region ?: routes.firstOrNull()?.let{BundleCodec.around(it)} ?: country,
-            preview.ifEmpty{roads},packets,omitted,captions,ground)
+            preview.ifEmpty{roads},packets,omitted,captions,ground,homeless)
     }
 }

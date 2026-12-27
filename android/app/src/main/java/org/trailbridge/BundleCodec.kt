@@ -3,7 +3,8 @@ package org.trailbridge
 import kotlin.math.*
 
 data class Region(val lat:Double,val lon:Double,val km:Double)
-data class ParcelMap(val region:Region, val lines:List<Road>, val packets:List<String>, val omitted:Int, val names:List<MapLabel> = emptyList(), val ground:List<Road> = emptyList())
+data class ParcelMap(val region:Region, val lines:List<Road>, val packets:List<String>, val omitted:Int, val names:List<MapLabel> = emptyList(), val ground:List<Road> = emptyList(),
+    /** Сколько зданий не вошло. */ val houses:Int=0)
 
 /** Порядок важности: тропы и источники у маршрута, местные улицы в центре, затем остальное. */
 internal class Nearby(region:Region,tracks:List<DoubleArray>){

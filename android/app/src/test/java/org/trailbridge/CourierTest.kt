@@ -96,6 +96,7 @@ class CourierTest {
     }
     @Test fun oldWatchGetsTheVersionItNeeds(){
         fun text(kind:Char)=(Courier(set("0000016",5,kind=kind),null).also{it.start()}.reply("ERRНеверный формат") as Step.Fail).reason
+        assertTrue(text('B').endsWith("0.12"))
         assertTrue(text('K').endsWith("0.11"));assertTrue(text('E').endsWith("0.10"))
     }
     @Test fun silentWatchPausesInsteadOfLoopingForever(){

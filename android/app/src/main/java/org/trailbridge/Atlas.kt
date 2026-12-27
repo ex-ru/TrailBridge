@@ -7,7 +7,7 @@ import org.mapsforge.map.reader.MapFile
 
 data class Road(val kind: Int, val coords: DoubleArray)
 data class MapOptions(val corridor:Int=1000,val detail:Int=2,
-    val layers:Set<Int> = setOf(1,2,3,4,6,8,9),val along:Boolean=true)
+    val layers:Set<Int> = setOf(1,2,3,4,6,7,8,9),val along:Boolean=true)
 
 object Atlas {
     fun bounds(file: File): DoubleArray {
@@ -55,13 +55,29 @@ object Atlas {
         if(options==null && !overview)return extract(file,lat,lon,radiusKm,false,track,null,if(track==null && radiusKm>6)12 else 14)
         val start=if(overview)floor(log2(75000*cos(Math.toRadians(lat))/radiusKm)).toInt().coerceIn(2,13)
             else if(radiusKm>10 && (track==null || !options!!.along))13 else 14
-        // Сначала жертвуем зданиями и только потом точностью линий.
-        val plain=if(options!=null && options.layers.size>1)options.copy(layers=options.layers-7) else options
-        for(z in start downTo 2)for(layers in if(z<14 || plain==options)listOf(plain) else listOf(options,plain)){
-            try{return extract(file,lat,lon,radiusKm,overview,track,layers,z)}
+        for(z in start downTo 2){
+            try{return extract(file,lat,lon,radiusKm,overview,track,options,z)}
             catch(_:Dense){continue}
         }
         return emptyList()
+    }
+
+    /**
+     * Здания лежат в карте только на 15-м масштабе, дороги участка берём с 14-го и мельче.
+     * Читаем вокруг центра всё шире, пока не наберётся [enough]: в городе участок целиком слишком велик.
+     */
+    fun buildings(file:File,region:Region,track:Track?,options:MapOptions,enough:Int):List<Road> {
+        fun read(km:Double,t:Track?)=try{
+            extract(file,region.lat,region.lon,km,false,t,options.copy(layers=setOf(7)),15,2400,600000)
+        }catch(_:Dense){null}
+        if(track!=null && options.along)read(region.km,track)?.let{return it}
+        var found=emptyList<Road>()
+        var km=min(1.5,region.km)
+        while(true){
+            found=read(km,null) ?: return found
+            if(found.size>=enough || km>=region.km)return found
+            km=min(km*2,region.km)
+        }
     }
     // Соседние тайлы повторяют одну и ту же линию. Для сравнения хватает 64-битного отпечатка.
     private fun mark(kind:Int,a:List<Double>):Long{
@@ -122,7 +138,8 @@ object Atlas {
                         if (k != 0) break
                     }
                     if (k == 0 || (overview && !graded && k>2) || (options!=null && k !in options.layers)) continue
-                    for (line in way.latLongs) {
+                    // Внутренние дворы зданий часам не нужны.
+                    for (line in if(k==7)way.latLongs.take(1) else way.latLongs.asList()) {
                         val part = ArrayList<Double>()
                         fun flush() {
                             if (part.size>=4 && (window==null || window.close(part)) &&

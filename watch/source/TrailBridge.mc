@@ -81,8 +81,8 @@ class TrailBridge extends Application.AppBase {
             if(data.equals("CLEAR07")){
                 reply(inbox.clearAtlas());screen.home();screen.panel.reset();WatchUi.requestUpdate();return;
             }
-            // W присылает телефон с компактными блоками, Y — со слоями 0.11. Старые версии отвечают на них ошибкой.
-            if(data.length()==8 && (data.substring(0,1).equals("V") || data.substring(0,1).equals("W") || data.substring(0,1).equals("Y"))){
+            // W присылает телефон с компактными блоками, Y — со слоями 0.11, Z — со зданиями 0.12. Старые версии отвечают на них ошибкой.
+            if(data.length()==8 && (data.substring(0,1).equals("V") || data.substring(0,1).equals("W") || data.substring(0,1).equals("Y") || data.substring(0,1).equals("Z"))){
                 reply(inbox.offset(data.substring(1,null))+":"+inbox.version);return;
             }
             if(data.length()==4 && data.substring(0,1).equals("I")){
@@ -158,7 +158,7 @@ class TrailView extends WatchUi.View {
         if(!gps){return "Где я?";}
         if(py==null){return "Поиск "+((System.getTimer()-since)/1000)+" с";}
         if(!follow){return "Ко мне";}
-        return quality==4 ? "GPS отличный" : (quality==3 ? "GPS есть" : "GPS слабый");
+        return quality==4 ? "GPS точный" : (quality==3 ? "GPS есть" : "GPS слабый");
     }
     var follow=false;
     var dragX=0;
@@ -481,14 +481,18 @@ class TrailView extends WatchUi.View {
     }
     // Координаты меню заданы для экрана 454. Карта работает в физических пикселях.
     function menuPx(value){return (value*width+227)/454;}
+    // Ширина круглого экрана на высоте строки. Внизу место под буквами не учитывается: оно почти всегда пустое.
+    function room(y,font){
+        var dy=(y-width/2).abs()+Graphics.getFontHeight(font)/2;
+        if(y>width/2){dy-=Graphics.getFontDescent(font);}
+        return dy<width/2 ? 2*Math.sqrt(width*width/4-dy*dy)-10 : null;
+    }
     function text(dc,y,label,color) {
         dc.setColor(color,Graphics.COLOR_TRANSPARENT);
         if(panel.page>0){y=menuPx(y);}
         var font=Graphics.FONT_XTINY;
-        var dy=(y-width/2).abs()+dc.getFontHeight(font)/2;
-        if(dy<width/2){
-            label=fit(dc,label,2*Math.sqrt(width*width/4-dy*dy)-10);
-        }
+        var most=room(y,font);
+        if(most!=null){label=fit(dc,label,most);}
         dc.drawText(width/2,y,font,label,Graphics.TEXT_JUSTIFY_CENTER|Graphics.TEXT_JUSTIFY_VCENTER);
     }
     // Поля объекта в циклах заменены локальными переменными: на часах доступ к ним в несколько раз дешевле.
@@ -509,6 +513,64 @@ class TrailView extends WatchUi.View {
             work+=n;
         }
         groundCount+=rows.size();
+        return work;
+    }
+    var houseCount=0;
+    // Заливает здания кадра B, задевающие прямоугольник west…east, north…south в пикселях. Запись описана в Buildings.kt.
+    // Возвращает работу в тех же единицах, что strokes: по ней шаг отрисовки укладывается в сторожевой таймер.
+    hidden function houses(dc,entry as Array,mid,west,north,east,south){
+        if(entry.size()<3){return 1;}
+        var b=entry[0] as ByteArray;
+        // Экран линейно зависит от сетки: h=h0+x*xh-y*yh, w=w0-x*xw-y*yw.
+        var xh=lonScale*cs;var yh=latScale*sn;var xw=lonScale*sn;var yw=latScale*cs;
+        var oy=lat-(entry[1] as Number);var ox=(entry[2] as Number)-lon;
+        var h0=mid+ox*xh+oy*yh;var w0=mid+oy*yw-ox*xw;
+        var reach=31*(latScale>lonScale ? latScale : lonScale)*1.42;
+        var i=37;var end=b.size();
+        var y=0;var x=0;var work=0;
+        dc.setColor(paper[7],Graphics.COLOR_TRANSPARENT);
+        while(i<end){
+            var head=b[i]-48;var n=head&31;
+            i+=1;
+            if(n==1){
+                var m=b[i]-48;var shape=new [m];
+                i+=1;
+                for(var j=0;j<m;j+=1){
+                    var r=(b[i]-48)*64+b[i+1]-48;var q=(b[i+2]-48)*64+b[i+3]-48;
+                    i+=4;
+                    if(j==0){y=r;x=q;}
+                    shape[j]=[(h0+q*xh-r*yh).toNumber(),(w0-q*xw-r*yw).toNumber()];
+                }
+                dc.fillPolygon(shape as Array<Graphics.Point2D>);
+                houseCount+=1;work+=3+m*2;
+                continue;
+            }
+            if(head<32){
+                y=(b[i]-48)*64+b[i+1]-48;x=(b[i+2]-48)*64+b[i+3]-48;i+=4;
+            }else{
+                y+=b[i]-80;x+=b[i+1]-80;i+=2;
+            }
+            var count=n==2 ? 3 : n;
+            var h=h0+x*xh-y*yh;var w=w0-x*xw-y*yw;
+            var far=reach*(count-1);
+            work+=3;
+            // Стена не длиннее 31 единицы, поэтому далёкое здание отсекается по первой вершине.
+            if(h<west-far || h>east+far || w<north-far || w>south+far){i+=2*(count-1);continue;}
+            var points=new [n==2 ? 4 : n];
+            points[0]=[h.toNumber(),w.toNumber()];
+            var g=h;var v=w;
+            for(var j=1;j<count;j+=1){
+                var dy=b[i]-80;var dx=b[i+1]-80;
+                i+=2;
+                g+=dx*xh-dy*yh;v-=dx*xw+dy*yw;
+                points[j]=[g.toNumber(),v.toNumber()];
+                if(j==1 && n==2){h-=g;w-=v;}
+            }
+            // Четвёртая вершина параллелограмма: третья плюс первая минус вторая.
+            if(n==2){points[3]=[(g+h).toNumber(),(v+w).toNumber()];}
+            dc.fillPolygon(points as Array<Graphics.Point2D>);
+            houseCount+=1;work+=count*2;
+        }
         return work;
     }
     function stroke(dc,p as Array<Number>,mid) {
@@ -635,7 +697,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.11.0",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.12.0",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
@@ -745,7 +807,9 @@ class TrailView extends WatchUi.View {
             }
             tileCursor=at;
             var rows=tile(sheet,box[0]) as Array<Array<Number>>;
-            budget-=(multi && box[5]==2 ? fillGround(dc,rows,mid) : strokes(dc,rows,mid,left,top,right,bottom))/2;
+            var layerOf=multi ? box[5] : 0;
+            budget-=(layerOf==6 ? houses(dc,rows as Array,mid,left,top,right,bottom) :
+                (layerOf==2 ? fillGround(dc,rows,mid) : strokes(dc,rows,mid,left,top,right,bottom)))/2;
             hits+=rows.size();
             read+=1;
             // Предел по времени держит экран отзывчивым, предел по точкам защищает от сторожевого таймера.

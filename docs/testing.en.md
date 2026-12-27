@@ -42,6 +42,25 @@ The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72
 
 ## Results
 
+### Version 0.12.0
+
+This version was built and tested from source. It has not been released yet.
+
+- All 40 JVM tests passed with none skipped. Six new ones cover how buildings are packed, how many fit and that they do not push out streets. Android Lint reported 0 errors and 47 warnings.
+- The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile. They also check that buildings are present when the scale bar reads up to 160 m and that the GPS label fits.
+- A dense area holds 4,300 to 5,000 buildings at the medium and highest detail levels, and about 1,500 in Economy. This was measured on areas in Paphos and Nicosia using the real Cyprus map.
+- Paphos and Nicosia were viewed in the Venu 3 simulator with the scale bar reading 40 to 320 m. In dense districts the watch at first aborted drawing because it exceeded the operation limit. After drawing was made lighter, the crash did not recur in nine places in Nicosia. A separate check went through 25 dense places with a rotating map and twice the work per step on Venu 3 and Forerunner 165.
+- Frame time was measured in the Venu 3 simulator in central Nicosia with an empty cache, excluding the pauses between steps. A physical watch will give different values.
+
+| Scale bar | Without buildings | With buildings |
+|---|---|---|
+| 40 m | 188 ms | 203–218 ms |
+| 80 m | 203 ms | 391 ms |
+| 160 m | 328–343 ms | 609–641 ms |
+
+- In the Android emulator, we checked installing over 0.11.0, the Buildings layer turning on by itself, building a set with a city area and the note about buildings that did not fit.
+- Not checked: a physical watch, Bluetooth transfer of this version and battery use.
+
 ### Version 0.11.0
 
 This version was built and tested from source. It has not been released yet.

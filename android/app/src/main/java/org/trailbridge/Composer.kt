@@ -7,8 +7,14 @@ import kotlin.math.*
 internal class Composer(private val lib:Library,private val saved:SavedAreas){
     class Pack(val set:SyncSet,val map:ParcelMap)
 
-    fun options()=MapOptions(lib.prefs.getInt("corridor",1000),lib.prefs.getInt("detail",1),
-        lib.prefs.getStringSet("layers",null)?.map{it.toInt()}?.toSet() ?: MapOptions().layers,lib.prefs.getBoolean("along",true))
+    fun options():MapOptions {
+        // До 0.12 здания не попадали на часы и были выключены. Включаем один раз, дальше решает пользователь.
+        val layers=lib.prefs.getStringSet("layers",null)
+        if(!lib.prefs.getBoolean("houses",false))lib.prefs.edit().putBoolean("houses",true)
+            .apply{if(layers!=null)putStringSet("layers",layers+"7")}.apply()
+        return MapOptions(lib.prefs.getInt("corridor",1000),lib.prefs.getInt("detail",1),
+            lib.prefs.getStringSet("layers",null)?.map{it.toInt()}?.toSet() ?: MapOptions().layers,lib.prefs.getBoolean("along",true))
+    }
 
     fun routesOn(file:File):List<MapRoute>{
         val bounds=Atlas.bounds(file)
