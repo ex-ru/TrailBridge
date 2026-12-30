@@ -151,7 +151,29 @@ class TrailView extends WatchUi.View {
             try{Application.getApp().fix(Position.getInfo());}catch(e){}
         }
         if(py!=null && System.getTimer()-lastFix>15000){lost();}
+        // В пути сдвинутая карта сама возвращается к человеку, когда экран перестали трогать.
+        if(panel.running && !follow && py!=null && panel.page==0 && !info && dragX==0 && dragY==0 && System.getTimer()-touched>15000){track();}
         WatchUi.requestUpdate();
+    }
+    var touched=0;
+    function track(){
+        follow=true;
+        if(pendingDraw){deferredFix=true;}else{centerFix(true);}
+    }
+    // Сглаженный курс для поворота карты. Одиночный скачок GPS не должен её разворачивать.
+    hidden var course=null;
+    var hint="";
+    hidden var hintAt=0;
+    function turnMap(){
+        panel.turn();
+        hint=panel.rotate ? "Вверх по ходу" : "Север сверху";hintAt=System.getTimer();
+        if(panel.rotate && py!=null){track();}
+    }
+    // Далеко ли человек от центра кадра: его отметка уже у края экрана или за ним.
+    hidden function away(y,x){
+        if(py==null || latScale==null){return false;}
+        var u=(px-x)*lonScale;var v=(py-y)*latScale;
+        return u*u+v*v>(width/2-40)*(width/2-40);
     }
     function stopClock(){if(clock!=null){clock.stop();clock=null;}}
     function gpsLabel(){
@@ -218,7 +240,8 @@ class TrailView extends WatchUi.View {
     hidden var deferredFix=false;
 
     hidden function beginFrame(sheet){
-        showingPrevious=follow && !pendingDraw && rendered==sheet && renderedScale==scale;
+        // Пока экран не горел, человек мог уйти далеко. Старый кадр без него не показываем.
+        showingPrevious=follow && !pendingDraw && rendered==sheet && renderedScale==scale && !away(renderedLat,renderedLon);
         if(showingPrevious){
             previousLat=renderedLat;previousLon=renderedLon;previousRotation=renderedRotation;
         }
@@ -395,6 +418,9 @@ class TrailView extends WatchUi.View {
         var first=py==null;
         py=y;px=x;
         panel.fix(y,x);
+        if(direction!=null){
+            course=course==null ? direction : course+0.5*Math.atan2(Math.sin(direction-course),Math.cos(direction-course));
+        }
         if(follow && gps){
             if(pendingDraw){deferredFix=true;}
             else{centerFix(first);}
@@ -413,7 +439,7 @@ class TrailView extends WatchUi.View {
         if(py!=null){since=System.getTimer();py=null;px=null;direction=null;WatchUi.requestUpdate();}
     }
     function stopGps(){
-        stopClock();gps=false;follow=false;lost();
+        stopClock();gps=false;follow=false;course=null;lost();
         Application.getApp().locate(false);
     }
     function toggleGps(){
@@ -431,8 +457,9 @@ class TrailView extends WatchUi.View {
         follow=false;
         latScale=(width/2)*1.11195/scale;
         lonScale=latScale*Math.cos(lat*0.0000001745329252);
-        lat+= (deltaY/latScale).toNumber();
-        lon-= (deltaX/lonScale).toNumber();
+        // Карта может быть повёрнута, а палец двигает её по экрану.
+        lat+= ((deltaY*cs+deltaX*sn)/latScale).toNumber();
+        lon-= ((deltaX*cs-deltaY*sn)/lonScale).toNumber();
         var sheet=inbox.visible;
         if(sheet!=null && sheet!=island && sheet.radius>0){
             var dy=(sheet.radius/1.11195).toNumber();
@@ -451,7 +478,7 @@ class TrailView extends WatchUi.View {
         // На наборе со слоями слежение работает в любом масштабе. Свайп по-прежнему отключает его.
         var set=inbox.visible;
         if(!set.multi || (!set.layered && scale*factor>=200)){follow=false;}
-        if(follow && set.layered){manual=true;}
+        if((follow || panel.running) && set.layered){manual=true;}
         scale*=factor;
         if (scale<80) {scale=80.0;}
         var sheet=inbox.visible;
@@ -632,13 +659,15 @@ class TrailView extends WatchUi.View {
         width=screen.getWidth();
         if(panel.page>0){panel.draw(screen);return;}
         watchGap();
-        if(!pendingDraw && deferredFix){
+        if(deferredFix && (!pendingDraw || away(lat,lon))){
             deferredFix=false;
             if(follow && gps && py!=null){centerFix(false);}
         }
-        var angle=panel.rotate && follow && direction!=null ? direction : 0.0;
+        // Без нового курса и при ручном сдвиге карта сохраняет поворот.
+        var north=!panel.rotate || !gps;
+        var angle=north ? 0.0 : (follow && course!=null ? course : rotation);
         // Курс около севера может пересекать границу 0/2π.
-        var turn=Math.cos(angle-rotation)<0.98723 || (!panel.rotate || !follow) && rotation!=0;
+        var turn=Math.cos(angle-rotation)<0.96593 || north && rotation!=0;
         if(!pendingDraw && turn){
             rotation=angle;cs=Math.cos(angle);sn=Math.sin(angle);
         }
@@ -697,7 +726,7 @@ class TrailView extends WatchUi.View {
         if (info) {
             dc.setColor(0xEEF4ED,0x0B191E);
             dc.clear();
-            text(dc,mid-115,"TrailBridge   0.12.0",0xBCF284);
+            text(dc,mid-115,"TrailBridge   0.13.0",0xBCF284);
             text(dc,mid-65,"Свайп — сдвиг карты",0xFFFFFF);
             text(dc,mid-25,"Удержание — точка",0xFFFFFF);
             text(dc,mid+15,"Верх экрана — меню",0xFFFFFF);
@@ -731,7 +760,7 @@ class TrailView extends WatchUi.View {
                 var x=mid+(u*cs+v*sn).toNumber();var y=mid+(v*cs-u*sn).toNumber();
                 if(x<55 || x>width-55 || y<106 || y>width-105 || (x>width-154 && (y-mid).abs()>32)){continue;}
                 var w=dc.getTextWidthInPixels(item[3],Graphics.FONT_XTINY)/2+4;
-                if(x-w<8 || x+w>width-8){continue;}
+                if(x-w<8 || x+w>width-8 || gps && x-w<100 && (y-mid-87).abs()<46){continue;}
                 var ok=true;
                 for(var j=0;j<used.size();j+=1){
                     var prev=used[j] as Array<Number>;
@@ -965,7 +994,20 @@ class TrailView extends WatchUi.View {
             dc.drawLine(mid-56,width-34,mid-50,width-34);
             dc.drawLine(mid-63,width-27,mid-63,width-21);
         }
-        if(gps && py==null && System.getTimer()-since>30000){
+        if(gps){
+            // Компас: красный конец показывает на север, зелёный ободок — карта повёрнута по ходу.
+            var a=Math.sin(-rotation);var b=Math.cos(-rotation);var cy=mid+87;
+            dc.setColor(0x214046,Graphics.COLOR_TRANSPARENT);dc.fillCircle(68,cy,29);
+            if(panel.rotate){dc.setColor(0xBEF77D,Graphics.COLOR_TRANSPARENT);dc.setPenWidth(3);dc.drawCircle(68,cy,27);}
+            for(var end=1;end>=-1;end-=2){
+                dc.setColor(end>0 ? 0xFF7044 : 0xFFFFFF,Graphics.COLOR_TRANSPARENT);
+                dc.fillPolygon([[68+(20*a*end).toNumber(),cy-(20*b*end).toNumber()],
+                    [68+(7*b).toNumber(),cy+(7*a).toNumber()],[68-(7*b).toNumber(),cy-(7*a).toNumber()]]);
+            }
+        }
+        if(hint.length()>0 && System.getTimer()-hintAt<2500){
+            banner(dc,hint,0xFFFFFF);
+        }else if(gps && py==null && System.getTimer()-since>30000){
             banner(dc,"Нет спутников",0xE2B265);
         }else if(gps && py==null && quality==Position.QUALITY_LAST_KNOWN){
             banner(dc,"Старая позиция",0xE2B265);
@@ -998,10 +1040,12 @@ class Touch extends WatchUi.InputDelegate {
     }
     function tapAt(x,y){
         var m=view.width/2;
+        view.touched=System.getTimer();
         if(view.panel.page>0){view.panel.tap(y*454/view.width);}
         else if(view.info){view.info=false;}
         else if(y<80){view.panel.page=1;}
         else if(y>view.width-80){view.toggleGps();}
+        else if(view.gps && (x-68).abs()<=45 && (y-m-87).abs()<=45){view.turnMap();}
         else if((x-(view.width-68)).abs()<=45 && ((y-m).abs()-87).abs()<=45){
             view.zoom(y<m ? 0.5 : 2.0);
         }
@@ -1015,10 +1059,12 @@ class Touch extends WatchUi.InputDelegate {
     }
     function drag(type,x,y){
         if(view.panel.page!=0 || view.info){return false;}
+        view.touched=System.getTimer();
         if(type==WatchUi.DRAG_TYPE_START){startX=x;startY=y;}
         view.dragX=x-startX;view.dragY=y-startY;
         if(type==WatchUi.DRAG_TYPE_STOP){
-            if(view.dragX.abs()+view.dragY.abs()>5){
+            // Дрожание пальца и случайное касание не должны отцеплять карту от человека.
+            if(view.dragX.abs()+view.dragY.abs()>16){
                 view.pan(view.dragX,view.dragY);
                 lastDrag=System.getTimer();
             }
@@ -1037,6 +1083,7 @@ class Touch extends WatchUi.InputDelegate {
     }
     function keyAction(key) as Boolean {
         var panel=view.panel;
+        view.touched=System.getTimer();
         if(panel.page==0 && !view.info && (key==WatchUi.KEY_UP || key==WatchUi.KEY_DOWN)){
             view.zoom(key==WatchUi.KEY_UP ? 0.5 : 2.0);
             WatchUi.requestUpdate();return true;
@@ -1053,6 +1100,7 @@ class Touch extends WatchUi.InputDelegate {
     function onSwipe(evt as WatchUi.SwipeEvent) as Boolean {
         if(view.panel.page!=0){return true;}
         if(lastDrag!=null && System.getTimer()-lastDrag<200){return true;}
+        view.touched=System.getTimer();
         var dir=evt.getDirection();
         var x=dir==WatchUi.SWIPE_LEFT ? -120 : (dir==WatchUi.SWIPE_RIGHT ? 120 : 0);
         var y=dir==WatchUi.SWIPE_UP ? -120 : (dir==WatchUi.SWIPE_DOWN ? 120 : 0);

@@ -8,8 +8,8 @@ android {
         applicationId = "org.trailbridge"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.12.0"
+        versionCode = 15
+        versionName = "0.13.0"
         buildConfigField("boolean","SIMULATOR",(providers.gradleProperty("trailSimulator").orNull=="true").toString())
     }
 }

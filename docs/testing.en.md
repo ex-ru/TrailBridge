@@ -42,6 +42,16 @@ The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72
 
 ## Results
 
+### Version 0.13.0
+
+This version was built and tested from source. It has not been released yet. Only the watch app changed. The map format and the phone protocol are the same.
+
+- The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile. New checks: a moved map returns to the user after 15 seconds without touches and only during a hike, a trembling finger does not move it, and no old frame is shown after a large position change.
+- The tests also cover course-up rotation: a single heading jump does not turn the map, losing GPS does not reset it to north, dragging accounts for the rotation, and the chosen orientation is saved.
+- The compass, course-up rotation and the **Ко мне** (To me) button were viewed in the Venu 3 and Forerunner 265S simulators, and the automatic return on the Forerunner 265S. The buttons do not overlap. The hike scenario ran from start to finish on Venu 3.
+- All 40 JVM tests passed with none skipped. Android Lint reported 0 errors and 47 warnings.
+- The watch app is 72 to 77 KB. This version has not been tested on a hike with real GPS.
+
 ### Version 0.12.0
 
 This version was built and tested from source. It has not been released yet.

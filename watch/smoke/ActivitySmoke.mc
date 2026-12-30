@@ -18,12 +18,17 @@ class ActivitySmoke extends TrailBridge {
         gpsEvents+=1;
         if(gpsEvents<=2){System.println("GPS quality="+screen.quality+" fix="+screen.py+","+screen.px);}
     }
+    // Перед стартом приложение предлагает выбрать маршрут и подтвердить путь.
+    function go(p){
+        p.page=1;
+        for(var i=0;i<3 && !p.running;i+=1){p.tap(135);}
+    }
     function testStep() as Void {
         if(inbox.restoring){return;}
         var p=screen.panel;
         if(step==0){
             if(inbox.saved!=null){System.println("RESTORED "+inbox.saved.tiles.size()+" route "+inbox.saved.route.size());}
-            p.tap(135);
+            go(p);
             System.println("START "+p.running+" FIT "+p.rec.active+" GPS "+screen.gps+" "+p.message);
         }
         if(step==3 || step==10){
@@ -41,7 +46,7 @@ class ActivitySmoke extends TrailBridge {
         if(step==14){
             for(var i=0;i<4;i+=1){p.tap(250);}
             p.tap(305);
-            p.tap(135);
+            go(p);
             System.println("REVERSE "+p.reverse+" navigation="+p.running+" FIT="+p.rec.active);
         }
         if(step==16){

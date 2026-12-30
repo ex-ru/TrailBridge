@@ -17,7 +17,14 @@ class TrailPanel {
     var message="";
     var modes as Array<String> = ["Поход","Ходьба","Бег","Велосипед","Без записи"];
     var started=0;
-    function initialize(owner){view=owner;rec=new TrailRecorder();}
+    function initialize(owner){
+        view=owner;rec=new TrailRecorder();
+        try{rotate=Application.Storage.getValue("courseUp")==true;}catch(e){}
+    }
+    function turn(){
+        rotate=!rotate;
+        try{Application.Storage.setValue("courseUp",rotate);}catch(e){}
+    }
     function reset(){
         nav=null;reverse=false;message="";page=1;
         choice=0;pointMode=false;targetY=null;targetX=null;
@@ -189,7 +196,7 @@ class TrailPanel {
         message="";
         if(page>=6){choose(row);return;}
         if(page==2){
-            if(row==0){rotate=!rotate;}
+            if(row==0){turn();}
             if(row==1 && !running){
                 if(view.gps){view.stopGps();}else{view.toggleGps();}
             }

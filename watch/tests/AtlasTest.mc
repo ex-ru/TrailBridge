@@ -128,6 +128,44 @@ function testAtlas(logger as Test.Logger) as Boolean {
             logger.debug("moving scale="+expected+" rotate="+mode+" steps="+moves+" reads="+(view.tileReads-oldReads));
         }
     }
+    // Экран погас, человек ушёл за край кадра: старый кадр не показываем, даже если новый был не дорисован.
+    panel.rotate=false;view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    view.setFix(3478310,3244110);view.onUpdate(dc);
+    Test.assert(view.lat==3478310 && !view.showingPrevious);
+    Test.assert(view.pendingDraw);
+    view.setFix(3478910,3244710);view.onUpdate(dc);
+    Test.assert(view.lat==3478910 && !view.showingPrevious);
+    while(view.pendingDraw){view.onUpdate(dc);}
+    // Карта поворачивается по ходу, одиночный скачок курса её не разворачивает.
+    view.direction=1.5;
+    for(var i=0;i<12;i+=1){view.setFix(3478910,3244710);}
+    panel.rotate=true;view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert((view.rotation-1.5).abs()<0.01);
+    var steady=view.rotation;
+    view.direction=1.9;view.setFix(3478910,3244718);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(view.rotation==steady);
+    for(var i=0;i<6;i+=1){view.setFix(3478910,3244718);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}}
+    Test.assert(view.rotation>steady+0.26);
+    // Без нового курса карта не возвращается на север.
+    view.direction=1.5;
+    for(var i=0;i<12;i+=1){view.setFix(3478910,3244718);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}}
+    steady=view.rotation;view.lost();view.onUpdate(dc);
+    Test.assert(view.rotation==steady);
+    view.setFix(3478910,3244718);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    // Сдвиг вправо по экрану ведёт к тому, что слева. Восток сейчас почти вверху, значит слева север.
+    var northward=view.lat;
+    view.pan(60,0);view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
+    Test.assert(!view.follow && view.lat>northward && view.rotation==steady);
+    // В пути карта возвращается сама через 15 секунд без касаний. Без пути остаётся на месте.
+    var idle=Toybox.System.getTimer()-16000;
+    view.py=3478910;view.px=3244710;
+    view.touched=idle;view.lastFix=Toybox.System.getTimer();panel.page=0;view.tick();
+    Test.assert(!view.follow);
+    panel.running=true;view.touched=Toybox.System.getTimer();view.tick();
+    Test.assert(!view.follow);
+    view.touched=idle;view.tick();
+    Test.assert(view.follow && view.lat==3478910 && view.lon==3244710);
+    panel.running=false;view.manual=false;
     panel.rotate=false;view.direction=null;
     view.overview();view.onUpdate(dc);while(view.pendingDraw){view.onUpdate(dc);}
     Test.assert(view.scale>80000 && view.labelsDrawn>0);
