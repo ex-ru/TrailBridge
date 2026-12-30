@@ -5,6 +5,12 @@ import org.junit.Assert.*
 import java.io.File
 
 class WatchAtlasTest {
+    // Сколько подробных кадров идёт после каждого заголовка участка.
+    private fun detail(frames:List<String>):List<Int>{
+        val out=mutableListOf<Int>()
+        for(f in frames)if(f[36]=='A')out.add(0) else if(f[36]=='E')out[out.lastIndex]++
+        return out
+    }
     @Test fun largeAreaAndRestart(){
         val root=System.getenv("TRAIL_TEST_DIR")
         org.junit.Assume.assumeNotNull(root)
@@ -14,7 +20,7 @@ class WatchAtlasTest {
             SavedArea(Region(34.685,33.045,4.9),"Лимассол"))
         val pack=WatchAtlas.build(file,"Кипр",regions,emptyList(),opts)
         assertTrue(pack.packets.size in 60..384)
-        assertEquals(2,pack.packets.filter{it[36]=='D'}.map{it.substring(15,31)}.distinct().size)
+        assertTrue(detail(pack.packets).let{it.size==2 && it.all{n->n>0}})
         val shipment=Shipment(pack.packets)
         val id=pack.packets.first().substring(2,9)
         assertTrue(shipment.resume("R"+id+"47"))
@@ -43,17 +49,24 @@ class WatchAtlasTest {
             listOf(route(p,"Старый город"),route(l,"Набережная")),MapOptions(detail=0))
         val packets=pack.packets
         assertTrue(packets.all{it.length<=757 && it.startsWith("T4")})
-        assertTrue(packets.size<=96)
-        assertTrue(packets.any{it[36]=='O'})
+        // Быстрый набор: бюджет 160 кадров вместе с сетью дорог и средним слоем.
+        assertTrue(packets.size<=160)
+        assertTrue(packets.any{it[36]=='K'})
+        // У каждого участка есть средний слой и подробные улицы.
+        for(area in packets.indices.filter{packets[it][36]=='A'}.map{at->packets.drop(at+1).takeWhile{it[36]!='A'}}){
+            assertTrue(area.any{it[36]=='M'} && area.any{it[36]=='E'})
+            assertTrue(area.filter{it[36]=='M'}.all{it.substring(31,36).toInt()/1000 in 1..3})
+        }
+        assertTrue(packets.any{it[36]=='P'})
         assertTrue(packets.any{it[36]=='F'})
         assertTrue(packets.any{it[36]=='N'})
         assertEquals(2,packets.count{it[36]=='R'})
         assertEquals(2,packets.count{it[36]=='A'})
-        assertEquals(2,packets.filter{it[36]=='D'}.map{it.substring(15,31)}.distinct().size)
+        assertTrue(detail(packets).let{it.size==2 && it.all{n->n>0}})
         val other=File(root,"monaco.map")
         if(other.isFile){
             val monaco=WatchAtlas.build(other,"Монако",emptyList(),emptyList(),MapOptions())
-            assertTrue(monaco.packets.first()[36]=='C' && monaco.packets.any{it[36]=='O'})
+            assertTrue(monaco.packets.first()[36]=='C' && monaco.packets.any{it[36]=='P'})
             assertTrue(monaco.region.lat>42)
         }
         val keys=listOf("demo.map","a/1","a/2","walk.gpx","city.gpx").map{Entry(it,it)}
@@ -64,7 +77,7 @@ class WatchAtlasTest {
         assertEquals(2,less.frames.count{it[36]=='A'})
         val one=less.without("a/1")
         assertEquals(1,one.frames.count{it[36]=='A'})
-        assertTrue(one.frames.filter{it[36]=='D'}.map{it.substring(15,31)}.distinct().size==1)
+        assertEquals(detail(packets).drop(1),detail(one.frames))
         assertEquals(listOf("CLEAR07"),one.without("demo.map").frames)
         val delta=Delta(less.frames)
         for(batch in packets.chunked(80)){

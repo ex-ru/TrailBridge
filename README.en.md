@@ -8,7 +8,7 @@ Use offline maps, follow GPX tracks and record hikes on Garmin watches. Store co
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/android-area.png" width="240" alt="Android showing a 1 km radius around the Troodos track"> | <img src="docs/screenshots/android-preview.png" width="240" alt="Android showing one area and one GPX track after sync"> | <img src="docs/screenshots/watch-start.png" width="240" alt="Venu 3 activity type and GPX direction controls"><br><img src="docs/screenshots/watch-map.png" width="240" alt="Venu 3 showing a trail junction and simulated position at the 80 m scale"> |
 
-The Android emulator and Venu 3 simulator show the [sample Troodos route](samples/troodos.gpx). The circle shows the radius and the square marks the area saved for the watch. The red line is the GPX track. The blue dot on the watch is a simulated GPS position. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+Screenshots were taken in version 0.9.0. The Android emulator and Venu 3 simulator show the [sample Troodos route](samples/troodos.gpx). The circle shows the radius and the square marks the area saved for the watch. The red line is the GPX track. The blue dot on the watch is a simulated GPS position. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 ## Download 0.9.0
 
@@ -25,12 +25,16 @@ The Android emulator and Venu 3 simulator show the [sample Troodos route](sample
 | Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Experimental · 390 × 390 |
 | Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, coming with release 0.13.0 | Experimental · 416 × 416 |
+| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, coming with release 0.13.0 | Experimental · 360 × 360 |
 
 [All releases](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Sample GPX](samples/troodos.gpx)
 
 Version 0.9.0 adds four models without built-in detailed maps. The [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) points you toward a destination. The [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) and [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) can display a route line. TrailBridge adds roads and trails from the downloaded map.
 
-Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/).
+Version 0.11.0 adds the Forerunner 265 and 265S, 0.12.0 adds buildings to the watch map, and 0.13.0 adds a compass button and returns the map to your position during a hike. None of them has been released yet, but you can [build it from source](docs/testing.en.md).
+
+Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/). Use `fr265` for the Forerunner 265 and `fr265s` for the smaller 265S.
 
 Try the app on a short, familiar walk first. The sample track is synthetic. Carry a backup map on hikes.
 
@@ -53,26 +57,47 @@ Try the app on a short, familiar walk first. The sample track is synthetic. Carr
 3. Disconnect USB, launch TrailBridge and check **Настройки → Справка** (Settings → Help) for the version. Open the app on both devices. Installing the prebuilt files requires no SDK. See [Garmin’s sideloading guide](https://developer.garmin.com/connect-iq/connect-iq-basics/your-first-app/).
 4. Check **Участки** (Areas) and **Маршруты GPX** (GPX routes) on the watch. These entries depend on the synced content. If your data opens after updating from 0.7.0, you can skip retransmission. The Cyprus demo map alone does not confirm a successful sync.
 
-Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Music and 570. Tap the top of the map for the menu or the bottom to toggle GPS. Drag to pan.
+Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Music, 265, 265S and 570. Tap the top of the map for the menu or the bottom to toggle GPS. Drag to pan.
 
 ## Maps and routes
 
-- **Карты (Maps)** lets you download a country or import a Mapsforge `.map` file. Browse and plan walks offline. Opening a country shows saved tracks with at least one point inside the map file’s bounds.
-- **Участки (Areas)** use data from the country file. Move the map under the centre marker, adjust the radius with the lower buttons and tap **Сохранить** (Save). The square marks the saved boundaries. Each area stores a name, bounds and an optional GPX association. No further download is needed.
-- **Zoom** with the upper buttons. The detailed layer appears when the scale bar reads less than 100 m. On the watch, sync the area first. The overview shows the country and routes. During a hike, the selected route is highlighted.
-- **Маршруты (Routes)** lets you import GPX tracks. To create a walk, tap **Пешком** (Walk) on the map and pick the start and finish. The phone saves the route. Add an area if the route lacks detailed coverage. Check trail access and watch coverage before setting out.
+This section describes version 0.13.0 built from source. In release 0.9.0 the same actions are on different screens.
+
+The phone app has three tabs: **На часы** (To watch), **Маршруты** (Routes) and **Карты** (Maps). The first tab walks you through the preparation.
+
+1. **Страна (Country)**. Tap the name to switch maps. The country overview is always included. Download another country or open a Mapsforge `.map` file on the **Карты** tab. Browsing and planning walks work offline.
+2. **Места и маршруты (Places and routes)**. Tick the areas and GPX tracks you want on the watch. Tracks with at least one point inside the map bounds are listed. **＋ Участок** (Area) opens the map: zoom in, set the square with the slider and tap **Добавить этот участок** (Add this area). The app suggests the name of the largest place inside the square, or the nearest one. Areas use data from the country file, so no further download is needed.
+3. **Подробность (Detail)**. **Экономная** (Economy) transfers faster, **Подробная** (Detailed) keeps more small trails and bends. The middle setting suits most trips. **Слои карты** (Map layers) turns off road and object types you do not need.
+
+Each area and track shows where it is: on the phone and the watch, on the phone only, to be added on the next send, or to be removed on the next send. A tick means “keep on the watch”. Changes take effect after you tap **Отправить на часы** (Send to watch).
+
+The country overview on the watch includes the main road network, so you can find your way outside the areas too. Inside an area, local roads and main trails appear at medium scales, and full detail appears as you zoom in. Labels and small objects are hidden on purpose at wide scales.
+
+Buildings appear inside areas when the scale bar on the watch reads 160 m or less. In dense towns not every building fits. The app then keeps the ones closest to the track, or to the centre of the area if it has no track, and tells you before sending. To cover a whole district, make the area smaller or choose **Подробная** (Detailed). You can turn buildings off in **Слои карты** (Map layers).
+
+The **⋮** menu next to an area or a track shows it on the map, renames it, or removes it from the watch or the phone. The detailed layer appears when the scale bar reads less than 100 m. On the watch it requires a synced area.
+
+To plan a walk yourself, open the map with **＋ Участок**, tap **Пеший путь** (Walking route) and pick the start and finish. The phone saves the route. Check trail access and watch coverage before setting out.
 
 ## Sync
 
-Open **На часы · страна, участки и GPX** (Send to watch). **Select everything you want on the watch after sync**, including items you want to keep. Tap **Подготовить** (Prepare), check the preview and tap **Отправить на часы** (Send to watch). The phone compares the data with the watch and sends only changed parts. Changes to layers, radius or memory allocation can cause parts to be rebuilt.
+Tap **Отправить на часы** (Send to watch). The phone builds the map, lists anything that will be removed from the watch and starts the transfer. **Просмотр** (Preview) shows the set before sending. The phone compares the data with the watch and sends only changed parts. Changing layers, area size or detail causes parts to be sent again.
 
-Keep both apps open until **Успешная синхронизация** (Sync successful) appears. If interrupted, reopen TrailBridge on the same watch and tap **Возобновить синхронизацию** (Resume sync) on Android. The previous set stays active until the new one passes verification. When upgrading from 0.6.0, the phone does not know the previous contents. Select all required areas and tracks for the first sync.
+**Update both the phone and the watch app to 0.12.0 or later, then send the map again.** A map already sent from 0.12.0 does not need to be sent again for 0.13.0. An old map on the watch still opens, but buildings and detailed medium scales appear only after a new transfer. A watch running an older version rejects maps from the new phone app.
 
-Use **Управление GPX** (Manage GPX) or **Управление картой** (Manage map) to remove items from the phone or watch. For an area, select its name under **Участки**. **На часах** (On watch) shows the last confirmed sync and lets you remove items even after deleting them from the phone. Removing a country from the watch removes its entire set, including GPX tracks. Deleting a map from the phone removes its areas and cache but keeps the tracks.
+The transfer runs in the background while the phone shows the TrailBridge notification. The phone retries after short connection losses. If the watch closes TrailBridge, open it again and the transfer continues from the last saved part. Launch TrailBridge from the watch app list. According to Garmin forum posts, the watch may close an inactive app that was opened from a glance or by a phone prompt. The previous set stays active until the new one passes verification.
+
+**Loading areas on request.** Turn on **Догружать участки по запросу часов** (Load areas when the watch asks) on the first tab. When you zoom into a place without detail on the watch and stay there for about four seconds, the phone builds a ±2 km area from the country map and sends it. This needs a phone connection and TrailBridge open on the watch. It works only within the country already on the watch and not while a hike is being recorded. Up to four such areas are kept, and new ones replace the oldest. Send areas in advance if you will be out of reach of the phone.
+
+The **На часах** (On watch) list on the **Карты** tab shows the last confirmed transfer, tells you whether a connected watch has confirmed that set, and lets you remove items even after deleting them from the phone. Removing a country from the watch removes its entire set, including GPX tracks. Deleting a map from the phone removes its areas and cache but keeps the tracks.
 
 ## Hiking
 
 On the watch, open **Маршруты GPX**, browse with **Предыдущий** (Previous) and **Следующий** (Next), then tap **Выбрать** (Select). Check the activity type, tap **Старт** (Start) and wait for GPS. Use the hike menu to pause, resume or finish. Save the FIT activity and sync with Garmin Connect. **Без записи** (Without recording) skips activity recording. Recording and GPS accuracy depend on the device and reception.
+
+During a hike the map follows you. If you move it, the **Ко мне** (To me) button appears at the bottom. You do not have to tap it: after 15 seconds without touches the map returns by itself and keeps the scale you chose with **+** and **−**.
+
+The compass at the lower left appears while GPS is on. It switches between **Север сверху** (North up) and **Вверх по ходу** (Course up), and its red end points north. In course-up mode the map turns while you walk, because the direction of travel is unknown when you stand still. The choice is remembered. It is also available in the watch settings, **Настройки**.
 
 ## Limits
 

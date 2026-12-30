@@ -1,3 +1,4 @@
+import Toybox.Application;
 import Toybox.Attention;
 import Toybox.Graphics;
 import Toybox.Lang;
@@ -16,7 +17,14 @@ class TrailPanel {
     var message="";
     var modes as Array<String> = ["Поход","Ходьба","Бег","Велосипед","Без записи"];
     var started=0;
-    function initialize(owner){view=owner;rec=new TrailRecorder();}
+    function initialize(owner){
+        view=owner;rec=new TrailRecorder();
+        try{rotate=Application.Storage.getValue("courseUp")==true;}catch(e){}
+    }
+    function turn(){
+        rotate=!rotate;
+        try{Application.Storage.setValue("courseUp",rotate);}catch(e){}
+    }
     function reset(){
         nav=null;reverse=false;message="";page=1;
         choice=0;pointMode=false;targetY=null;targetX=null;
@@ -78,8 +86,7 @@ class TrailPanel {
         if(pointMode && view.py!=null){
             var gx=(view.px-view.lon)*view.lonScale;var gy=(view.lat-view.py)*view.latScale;
             dc.drawLine(mid+(gx*view.cs+gy*view.sn).toNumber(),mid+(gy*view.cs-gx*view.sn).toNumber(),tx,ty);
-            dc.setColor(0x10201D,Graphics.COLOR_TRANSPARENT);dc.fillRoundedRectangle(mid-124,75,248,32,12);
-            view.text(dc,91,"До точки "+distance(pointDistance(targetY,targetX)),0xFEE180);
+            view.banner(dc,"До точки "+distance(pointDistance(targetY,targetX)),0xFEE180);
             dc.setColor(0xE2A21A,Graphics.COLOR_TRANSPARENT);
         }
         dc.drawCircle(tx,ty,10);dc.fillCircle(tx,ty,4);
@@ -181,6 +188,7 @@ class TrailPanel {
         if(pointMode){view.invalidateMap();}
         running=false;nav=null;page=1;pointMode=false;targetY=null;targetX=null;view.stopGps();
         message=mode==4 ? "Завершено" : (keep ? "Запись сохранена" : "Запись удалена");
+        Application.getApp().hello();
     }
     function tap(y){
         var row=(y-106)/60;
@@ -188,7 +196,7 @@ class TrailPanel {
         message="";
         if(page>=6){choose(row);return;}
         if(page==2){
-            if(row==0){rotate=!rotate;}
+            if(row==0){turn();}
             if(row==1 && !running){
                 if(view.gps){view.stopGps();}else{view.toggleGps();}
             }
@@ -236,7 +244,8 @@ class TrailPanel {
         var hasRoute=sheet!=null && sheet.route.size()>0;
         var title=running ? status() : "TrailBridge";
         var sub=view.gps ? view.gpsLabel() : (hasRoute ? "Маршрут GPX" : (sheet==null ? "Демо-карта" : "Карта региона"));
-        if(view.inbox.notice.length()>0){sub=view.inbox.notice;}
+        if(!view.inbox.restoring && view.inbox.progress().length()>0){sub=view.inbox.progress();}
+        else if(view.inbox.notice.length()>0){sub=view.inbox.notice;}
         if(message.length()>0){sub=message;}
         if(view.inbox.restoring){title="Загрузка";}
         view.text(dc,43,title,0xC4F58A);

@@ -18,6 +18,8 @@ class Preview(context:Context):View(context) {
     private val path=Path()
     private val outline=Path()
     private val medium=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+    // Тысячи линий рисуются один раз в картинку. Иначе они перерисовывались на каждом кадре прокрутки.
+    init{setLayerType(LAYER_TYPE_SOFTWARE,null)}
     private fun unit()=(if(region.km==127.0)width*0.49 else min(width,height)*0.46)/region.km*111
     private val colors=listOf("#153C37","#70B7D6","#ECCD93","#769591","#B8E5B1","#FF8452","#77BE80","#927E71","#56DFFF","#FEE180").map(Color::parseColor)
     override fun onDraw(canvas:Canvas){
@@ -51,7 +53,6 @@ class Preview(context:Context):View(context) {
         }
         paint.style=Paint.Style.STROKE
         for(line in lines){
-            if(paper && line.kind==7 && region.km>0.35)continue
             val a=line.coords
             path.rewind()
             for(i in a.indices step 2){
@@ -60,6 +61,12 @@ class Preview(context:Context):View(context) {
                 if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
             }
             paint.color=palette[line.kind]
+            if(line.kind==7){
+                paint.style=Paint.Style.FILL
+                canvas.drawPath(path,paint)
+                paint.style=Paint.Style.STROKE
+                continue
+            }
             paint.strokeWidth=d*when(line.kind){1->1.5f;2->1.15f;5->3.6f;else->0.8f}
             if(line.kind>=8)canvas.drawCircle((cx+(a[1]-region.lon)*xs).toFloat(),(cy-(a[0]-region.lat)*ys).toFloat(),2*d,paint)
             else canvas.drawPath(path,paint)

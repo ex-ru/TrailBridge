@@ -29,6 +29,18 @@ function testTouchRouting(logger as Test.Logger) as Boolean {
     input.tapAt(view.width/2,view.menuPx(255));
     Test.assert(panel.page==5);
     panel.page=0; view.gps=true; view.follow=true;
+    // Дрожание пальца не отцепляет карту.
+    var still=view.lat;
+    input.drag(WatchUi.DRAG_TYPE_START,200,200);
+    input.drag(WatchUi.DRAG_TYPE_STOP,208,207);
+    Test.assert(view.follow && view.lat==still && view.dragX==0);
+    // Компас переключает ориентацию, выбор сохраняется после перезапуска.
+    var turned=panel.rotate;
+    input.tapAt(68,view.width/2+87);
+    Test.assert(panel.rotate!=turned && view.hint.length()>0 && new TrailPanel(view).rotate==panel.rotate);
+    input.tapAt(68,view.width/2+87);
+    Test.assert(panel.rotate==turned);
+    view.follow=true;
     input.drag(WatchUi.DRAG_TYPE_START,200,200);
     input.drag(WatchUi.DRAG_TYPE_CONTINUE,225,230);
     Test.assert(view.dragX==25 && view.dragY==30);
