@@ -1,6 +1,6 @@
 # TrailBridge
 
-**Русский** · [English](README.en.md) · [Скачать 0.9.0](https://github.com/ex-ru/TrailBridge/releases/tag/v0.9.0)
+**Русский** · [English](README.en.md) · [Скачать 0.13.0](https://github.com/ex-ru/TrailBridge/releases/tag/v0.13.0)
 
 Офлайн-карты, пешие маршруты GPX и запись походов для Android и Garmin. На телефоне можно хранить несколько стран и треков, а на часы отправлять выбранную область с подробными тропами. После синхронизации карта и GPX доступны без телефона и интернета. Интерфейс на русском языке.
 
@@ -10,29 +10,29 @@
 
 Экраны сняты в версии 0.9.0. На экранах эмулятора Android и симулятора Venu 3 показан [тестовый маршрут по Троодосу](samples/troodos.gpx). Круг показывает радиус, квадрат обозначает границы участка. Красная линия — трек GPX, синяя точка — смоделированная позиция на часах. Данные карты © [участники OpenStreetMap](https://www.openstreetmap.org/copyright).
 
-## Скачать 0.9.0
+## Скачать 0.13.0
 
 | Устройство | Файл | Статус |
 | --- | --- | --- |
-| Android 8.0 и новее | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.apk) | Релизная подпись, связь через Garmin Connect |
-| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.prg) | Основная модель · 454 × 454 |
-| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu3s.prg) | Экспериментальная · 390 × 390 |
-| Garmin Venu 4, 41 мм | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu441mm.prg) | Экспериментальная · 390 × 390 |
-| Garmin Venu 4, 45 мм | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu445mm.prg) | Экспериментальная · 454 × 454 |
-| Garmin Forerunner 570, 42 мм | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57042mm.prg) | Экспериментальная · 390 × 390 |
-| Garmin Forerunner 570, 47 мм | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57047mm.prg) | Экспериментальная · 454 × 454 |
-| Garmin vívoactive 5 | [TrailBridge-vivoactive5.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive5.prg) | Экспериментальная · 390 × 390 |
-| Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Экспериментальная · 390 × 390 |
-| Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Экспериментальная · 390 × 390 |
-| Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Экспериментальная · 390 × 390 |
-| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, появится в выпуске 0.13.0 | Экспериментальная · 416 × 416 |
-| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, появится в выпуске 0.13.0 | Экспериментальная · 360 × 360 |
+| Android 8.0 и новее | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge.apk) | Релизная подпись, связь через Garmin Connect |
+| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge.prg) | Основная модель · 454 × 454 |
+| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu3s.prg) | Экспериментальная · 390 × 390 |
+| Garmin Venu 4, 41 мм | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu441mm.prg) | Экспериментальная · 390 × 390 |
+| Garmin Venu 4, 45 мм | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu445mm.prg) | Экспериментальная · 454 × 454 |
+| Garmin Forerunner 570, 42 мм | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr57042mm.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 570, 47 мм | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr57047mm.prg) | Экспериментальная · 454 × 454 |
+| Garmin vívoactive 5 | [TrailBridge-vivoactive5.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-vivoactive5.prg) | Экспериментальная · 390 × 390 |
+| Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-vivoactive6.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr165.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr165m.prg) | Экспериментальная · 390 × 390 |
+| Garmin Forerunner 265 | [TrailBridge-fr265.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr265.prg) | Экспериментальная · 416 × 416 |
+| Garmin Forerunner 265S | [TrailBridge-fr265s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr265s.prg) | Экспериментальная · 360 × 360 |
 
-[Все выпуски](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Тестовый GPX](samples/troodos.gpx)
+[Все выпуски](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/SHA256SUMS.txt) · [Тестовый GPX](samples/troodos.gpx)
 
 В 0.9.0 добавлены четыре модели без встроенных подробных карт. На [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) штатная навигация показывает направление к точке. На [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) и [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) можно следовать по линии маршрута. TrailBridge добавляет к маршруту дороги и тропы из загруженной карты.
 
-В 0.11.0 добавлены Forerunner 265 и 265S, в 0.12.0 — здания на карте часов, в 0.13.0 — кнопка-компас и возврат карты к вашему месту в пути. Выпуска с этими изменениями пока нет, программу можно [собрать из исходного кода](docs/testing.md).
+В 0.11.0 добавлены Forerunner 265 и 265S, в 0.12.0 — здания на карте часов, в 0.13.0 — кнопка-компас и возврат карты к вашему месту в пути. Все эти изменения входят в выпуск 0.13.0.
 
 Выбирайте файл по модели часов. Для обычного Forerunner 165 нужен `fr165`, для [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/) — `fr165m`. Для Forerunner 265 нужен `fr265`, для уменьшенного 265S — `fr265s`.
 
@@ -40,7 +40,7 @@
 
 ## Обновление Android и перенос библиотеки
 
-**С публичных версий 0.7.1 и 0.8.0** установите APK поверх текущего приложения. Подпись сохранена. Для переноса на другой телефон сначала обновите старый телефон до 0.9.0.
+**С публичных версий 0.7.1, 0.8.0 и 0.9.0** установите APK поверх текущего приложения. Подпись сохранена. Для переноса на другой телефон сначала обновите старый телефон до 0.13.0.
 
 **С тестового 0.7.0** потребуется промежуточный APK 0.8.0, подписанный тем же отладочным ключом, что и ваша установка. Такой файл можно собрать у автора конкретной тестовой сборки. Он не входит в публичный выпуск. Если Android отклоняет обновление из-за подписи, оставьте старое приложение установленным до получения копии.
 
@@ -61,7 +61,7 @@
 
 ## Карты и маршруты
 
-Раздел описывает версию 0.13.0 из исходного кода. В выпуске 0.9.0 те же действия расположены на других экранах.
+Раздел описывает версию 0.13.0. В версии 0.9.0 те же действия расположены на других экранах.
 
 Внизу экрана три вкладки: «На часы», «Маршруты» и «Карты». На вкладке «На часы» подготовка идёт по шагам.
 

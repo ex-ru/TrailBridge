@@ -38,13 +38,13 @@ if ($LASTEXITCODE) { throw "Signing failed" }
 & $sign verify --verbose --print-certs dist/release/TrailBridge.apk
 ```
 
-The SHA-256 fingerprint of the official Android 0.9.0 signing certificate is `72b479991ad360fd699606e01138c3529dde12a887c03791f32c41efb70af638`. Each release includes file hashes in SHA256SUMS.txt. On Windows, run `Get-FileHash .\TrailBridge.apk -Algorithm SHA256` to check the APK.
+The SHA-256 fingerprint of the official Android 0.9.0 and 0.13.0 signing certificate is `72b479991ad360fd699606e01138c3529dde12a887c03791f32c41efb70af638`. Each release includes file hashes in SHA256SUMS.txt. On Windows, run `Get-FileHash .\TrailBridge.apk -Algorithm SHA256` to check the APK.
 
 ## Results
 
 ### Version 0.13.0
 
-This version was built and tested from source. It has not been released yet. Only the watch app changed. The map format and the phone protocol are the same.
+Release 0.13.0 includes the changes from versions 0.10.0–0.13.0. Compared with 0.12.0, only the watch app changed. The map format and the phone protocol are the same.
 
 - The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile. New checks: a moved map returns to the user after 15 seconds without touches and only during a hike, a trembling finger does not move it, and no old frame is shown after a large position change.
 - The tests also cover course-up rotation: a single heading jump does not turn the map, losing GPS does not reset it to north, dragging accounts for the rotation, and the chosen orientation is saved.
@@ -54,7 +54,7 @@ This version was built and tested from source. It has not been released yet. Onl
 
 ### Version 0.12.0
 
-This version was built and tested from source. It has not been released yet.
+This version had no separate release. Its changes are part of 0.13.0.
 
 - All 40 JVM tests passed with none skipped. Six new ones cover how buildings are packed, how many fit and that they do not push out streets. Android Lint reported 0 errors and 47 warnings.
 - The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile. They also check that buildings are present when the scale bar reads up to 160 m and that the GPS label fits.
@@ -73,7 +73,7 @@ This version was built and tested from source. It has not been released yet.
 
 ### Version 0.11.0
 
-This version was built and tested from source. It has not been released yet.
+This version had no separate release. Its changes are part of 0.13.0.
 
 - All 34 JVM tests passed with none skipped. They cover retrying and resuming a transfer after a break, duplicate replies and the choice of automatic areas, among other things. Android Lint reported 0 errors and 47 warnings.
 - The app and tests build for all twelve watch profiles. All five Connect IQ tests passed in the simulator on each profile.
@@ -84,7 +84,7 @@ This version was built and tested from source. It has not been released yet.
 
 ### Version 0.10.0
 
-This version was built and tested from source. It has not been released yet.
+This version had no separate release. Its changes are part of 0.13.0.
 
 - All 22 JVM tests passed with none skipped. Cyprus used the real map. A synthetic map placed at the coordinates of Monaco stood in for monaco.map. Android Lint reported 0 errors and 42 warnings.
 - The regular and test programs build for all ten watch profiles. All five Connect IQ tests passed in the simulator on each profile. Bluetooth transfer and speed on a physical watch were not checked for this version.

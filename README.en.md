@@ -1,6 +1,6 @@
 # TrailBridge
 
-[Русский](README.md) · **English** · [Download 0.9.0](https://github.com/ex-ru/TrailBridge/releases/tag/v0.9.0)
+[Русский](README.md) · **English** · [Download 0.13.0](https://github.com/ex-ru/TrailBridge/releases/tag/v0.13.0)
 
 Use offline maps, follow GPX tracks and record hikes on Garmin watches. Store country maps and routes on Android, then send selected areas with detailed trails to your watch. Once synced, you can leave your phone behind and navigate offline. Both apps currently use Russian.
 
@@ -10,29 +10,29 @@ Use offline maps, follow GPX tracks and record hikes on Garmin watches. Store co
 
 Screenshots were taken in version 0.9.0. The Android emulator and Venu 3 simulator show the [sample Troodos route](samples/troodos.gpx). The circle shows the radius and the square marks the area saved for the watch. The red line is the GPX track. The blue dot on the watch is a simulated GPS position. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
-## Download 0.9.0
+## Download 0.13.0
 
 | Device | File | Status |
 | --- | --- | --- |
-| Android 8.0 or later | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.apk) | Release-signed APK, sync via Garmin Connect |
-| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge.prg) | Primary model · 454 × 454 |
-| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu3s.prg) | Experimental · 390 × 390 |
-| Garmin Venu 4, 41 mm | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu441mm.prg) | Experimental · 390 × 390 |
-| Garmin Venu 4, 45 mm | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-venu445mm.prg) | Experimental · 454 × 454 |
-| Garmin Forerunner 570, 42 mm | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57042mm.prg) | Experimental · 390 × 390 |
-| Garmin Forerunner 570, 47 mm | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr57047mm.prg) | Experimental · 454 × 454 |
-| Garmin vívoactive 5 | [TrailBridge-vivoactive5.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive5.prg) | Experimental · 390 × 390 |
-| Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-vivoactive6.prg) | Experimental · 390 × 390 |
-| Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165.prg) | Experimental · 390 × 390 |
-| Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/TrailBridge-fr165m.prg) | Experimental · 390 × 390 |
-| Garmin Forerunner 265 | `TrailBridge-fr265.prg`, coming with release 0.13.0 | Experimental · 416 × 416 |
-| Garmin Forerunner 265S | `TrailBridge-fr265s.prg`, coming with release 0.13.0 | Experimental · 360 × 360 |
+| Android 8.0 or later | [TrailBridge.apk](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge.apk) | Release-signed APK, sync via Garmin Connect |
+| Garmin Venu 3 | [TrailBridge.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge.prg) | Primary model · 454 × 454 |
+| Garmin Venu 3S | [TrailBridge-venu3s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu3s.prg) | Experimental · 390 × 390 |
+| Garmin Venu 4, 41 mm | [TrailBridge-venu441mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu441mm.prg) | Experimental · 390 × 390 |
+| Garmin Venu 4, 45 mm | [TrailBridge-venu445mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-venu445mm.prg) | Experimental · 454 × 454 |
+| Garmin Forerunner 570, 42 mm | [TrailBridge-fr57042mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr57042mm.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 570, 47 mm | [TrailBridge-fr57047mm.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr57047mm.prg) | Experimental · 454 × 454 |
+| Garmin vívoactive 5 | [TrailBridge-vivoactive5.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-vivoactive5.prg) | Experimental · 390 × 390 |
+| Garmin vívoactive 6 | [TrailBridge-vivoactive6.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-vivoactive6.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 165 | [TrailBridge-fr165.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr165.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 165 Music | [TrailBridge-fr165m.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr165m.prg) | Experimental · 390 × 390 |
+| Garmin Forerunner 265 | [TrailBridge-fr265.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr265.prg) | Experimental · 416 × 416 |
+| Garmin Forerunner 265S | [TrailBridge-fr265s.prg](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/TrailBridge-fr265s.prg) | Experimental · 360 × 360 |
 
-[All releases](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.9.0/SHA256SUMS.txt) · [Sample GPX](samples/troodos.gpx)
+[All releases](https://github.com/ex-ru/TrailBridge/releases) · [SHA-256](https://github.com/ex-ru/TrailBridge/releases/download/v0.13.0/SHA256SUMS.txt) · [Sample GPX](samples/troodos.gpx)
 
 Version 0.9.0 adds four models without built-in detailed maps. The [vívoactive 5](https://www8.garmin.com/manuals/webhelp/GUID-5D183A14-BB43-4A9B-B441-5F824214CE40/EN-GB/GUID-943E484D-02A4-41C9-B56B-94B18C4BD5DA.html) points you toward a destination. The [vívoactive 6](https://www.outdoorgearlab.com/reviews/camping-and-hiking/gps-watch/garmin-vivoactive-6) and [Forerunner 165](https://www.androidauthority.com/garmin-forerunner-165-review-3424540/) can display a route line. TrailBridge adds roads and trails from the downloaded map.
 
-Version 0.11.0 adds the Forerunner 265 and 265S, 0.12.0 adds buildings to the watch map, and 0.13.0 adds a compass button and returns the map to your position during a hike. None of them has been released yet, but you can [build it from source](docs/testing.en.md).
+Version 0.11.0 adds the Forerunner 265 and 265S, 0.12.0 adds buildings to the watch map, and 0.13.0 adds a compass button and returns the map to your position during a hike. Release 0.13.0 includes all of these changes.
 
 Choose the file for your exact watch. Use `fr165` for the standard Forerunner 165 and `fr165m` for the [Forerunner 165 Music](https://mensfitness.co.uk/review/garmin-forerunner-165-music-review/). Use `fr265` for the Forerunner 265 and `fr265s` for the smaller 265S.
 
@@ -40,7 +40,7 @@ Try the app on a short, familiar walk first. The sample track is synthetic. Carr
 
 ## Updating Android and moving your library
 
-**From public versions 0.7.1 and 0.8.0**, install the new APK over the existing app. The signing key is unchanged. Before moving to another phone, update the old phone to 0.9.0.
+**From public versions 0.7.1, 0.8.0 and 0.9.0**, install the new APK over the existing app. The signing key is unchanged. Before moving to another phone, update the old phone to 0.13.0.
 
 **From test version 0.7.0**, ask the person who built your APK for an intermediate 0.8.0 build signed with the same debug key. This build is not included in the public release. If Android rejects the update because the signatures differ, keep the old installation until you have a verified backup.
 
@@ -61,7 +61,7 @@ Zoom with **+** and **−** or the UP and DOWN buttons on Forerunner 165, 165 Mu
 
 ## Maps and routes
 
-This section describes version 0.13.0 built from source. In release 0.9.0 the same actions are on different screens.
+This section describes version 0.13.0. In version 0.9.0 the same actions are on different screens.
 
 The phone app has three tabs: **На часы** (To watch), **Маршруты** (Routes) and **Карты** (Maps). The first tab walks you through the preparation.
 
