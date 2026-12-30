@@ -69,7 +69,7 @@ This version was built and tested from source. It has not been released yet.
 | 160 m | 328–343 ms | 609–641 ms |
 
 - In the Android emulator, we checked installing over 0.11.0, the Buildings layer turning on by itself, building a set with a city area and the note about buildings that did not fit.
-- Not checked: a physical watch, Bluetooth transfer of this version and battery use.
+- This version was later used to follow a GPX route on a physical watch. That walk led to the position tracking and map rotation changes in 0.13.0. Drawing speed on the watch and battery use were not measured.
 
 ### Version 0.11.0
 

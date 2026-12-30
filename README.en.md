@@ -8,7 +8,7 @@ Use offline maps, follow GPX tracks and record hikes on Garmin watches. Store co
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/android-area.png" width="240" alt="Android showing a 1 km radius around the Troodos track"> | <img src="docs/screenshots/android-preview.png" width="240" alt="Android showing one area and one GPX track after sync"> | <img src="docs/screenshots/watch-start.png" width="240" alt="Venu 3 activity type and GPX direction controls"><br><img src="docs/screenshots/watch-map.png" width="240" alt="Venu 3 showing a trail junction and simulated position at the 80 m scale"> |
 
-The Android emulator and Venu 3 simulator show the [sample Troodos route](samples/troodos.gpx). The circle shows the radius and the square marks the area saved for the watch. The red line is the GPX track. The blue dot on the watch is a simulated GPS position. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+Screenshots were taken in version 0.9.0. The Android emulator and Venu 3 simulator show the [sample Troodos route](samples/troodos.gpx). The circle shows the radius and the square marks the area saved for the watch. The red line is the GPX track. The blue dot on the watch is a simulated GPS position. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 ## Download 0.9.0
 
